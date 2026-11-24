@@ -25,9 +25,9 @@
 #   collection: "{{ page.parent.id }}"
 #
 # Duplicate handling:
-#   - Direct upload (bunny-video-upload section): Blocks upload if a video with
+#   - Direct upload (bunny-video-upload field): Blocks upload if a video with
 #     the same filename already exists in the collection. Shows an error message.
-#   - Standard upload (Kirby files section): Replaces existing video with the
+#   - Standard upload (Kirby file list): Replaces existing video with the
 #     same filename. Useful for re-uploading after failed attempts.
 
 fields:

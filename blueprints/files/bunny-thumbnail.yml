@@ -2,9 +2,9 @@
 #
 # Created by the plugin when the `storeThumbnails` option is on: Bunny's thumbnail.jpg is
 # downloaded next to its video as `<video name>-thumbnail.jpg` the first time a ready video's
-# thumbnail is requested. Editors never need to manage these files; a files section or
-# field only lists them when it asks for `template: bunny-thumbnail` (and a files section
-# WITHOUT a template filter lists every file, these included).
+# thumbnail is requested. Editors never need to manage these files; a file list or
+# picker only lists them when it asks for `blueprint: bunny-thumbnail` (and a file list
+# WITHOUT a blueprint filter lists every file, these included).
 #
 # To customize, create your own site/blueprints/files/bunny-thumbnail.yml.
 

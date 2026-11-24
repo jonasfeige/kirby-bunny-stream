@@ -2,8 +2,14 @@
   "name": "kirby-bunny-stream",
   "version": "1.0.0",
   "scripts": {
-    "dev": "npx -y kirbyup src/index.js --watch",
-    "build": "npx -y kirbyup src/index.js"
+    "dev": "kirbyup dev src/index.js",
+    "build": "kirbyup src/index.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "kirbyup": "^4.0.0"
   },
   "dependencies": {
     "tus-js-client": "^4.1.0"

@@ -17,6 +17,7 @@ use Kirby\Exception\NotFoundException;
 use KirbyBunny\Stream\BunnyStreamClient;
 use KirbyBunny\Stream\BunnyStreamState;
 use KirbyBunny\Stream\BunnyVideoPreview;
+use KirbyBunny\Stream\BunnyVideoUploadField;
 use KirbyBunny\Stream\ThumbnailStore;
 use KirbyBunny\Stream\VideoUploader;
 
@@ -63,8 +64,8 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
         'fields/bunnyvideo' => __DIR__ . '/blueprints/fields/bunnyvideo.yml',
     ],
 
-    'sections' => [
-        'bunny-video-upload' => require __DIR__ . '/sections/bunny-video-upload.php',
+    'fields' => [
+        'bunny-video-upload' => BunnyVideoUploadField::class,
     ],
 
     'filePreviews' => [

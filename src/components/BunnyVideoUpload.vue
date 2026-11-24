@@ -1,5 +1,12 @@
 <template>
-  <k-section :label="label" class="k-bunny-video-upload-section">
+  <k-field
+    :input="false"
+    :label="label"
+    :help="help"
+    :name="name"
+    :type="type"
+    class="k-bunny-video-upload-field"
+  >
     <!-- Upload zone -->
     <div
       class="k-bunny-upload-zone"
@@ -9,13 +16,16 @@
       @drop.prevent="onDrop"
       @click="openFilePicker"
     >
+      <!-- .stop: the native input/change events must not bubble into Kirby's form, which
+           would take them for a value of this field and report unsaved changes -->
       <input
         ref="fileInput"
         type="file"
         :accept="accept"
         multiple
         class="k-bunny-file-input"
-        @change="onFileSelect"
+        @input.stop
+        @change.stop="onFileSelect"
       >
 
       <!-- Idle state -->
@@ -30,7 +40,6 @@
         <div class="k-bunny-upload-text">
           <strong>Drop videos here</strong> <span>or click to browse</span>
         </div>
-        <div v-if="help" class="k-bunny-upload-help">{{ help }}</div>
       </div>
 
       <!-- Upload queue -->
@@ -99,40 +108,45 @@
         </div>
       </div>
     </div>
-  </k-section>
+  </k-field>
 </template>
 
 <script>
+import { markRaw } from 'vue';
 import * as tus from 'tus-js-client';
 
 export default {
+  inheritAttrs: false,
+
   props: {
-    // Props from blueprint
-    label: {
-      type: String,
-      default: 'Upload Video'
-    },
-    help: {
-      type: String,
-      default: null
-    },
+    // Field options from the blueprint
+    label: String,
+    help: [String, Object],
     accept: {
       type: String,
       default: 'video/*'
     },
-    max: {
-      type: Number,
-      default: null
-    },
-    // Section name for API calls
-    name: {
-      type: String,
-      required: true
-    },
-    // Parent info passed by Panel
-    parent: {
+    // Custom collection (static name or Kirby query), resolved by the init-upload route
+    collection: {
       type: String,
       default: null
+    },
+    // Set by Kirby for every field
+    name: String,
+    type: String,
+    endpoints: Object,
+    // Where the uploaded file goes, computed by BunnyVideoUploadField::props()
+    parentType: {
+      type: String,
+      default: 'page'
+    },
+    parentId: {
+      type: String,
+      default: null
+    },
+    apiEndpoint: {
+      type: String,
+      default: 'bunny-stream'
     }
   },
 
@@ -140,13 +154,7 @@ export default {
     return {
       isDragging: false,
       uploads: [],
-      uploadIdCounter: 0,
-      // Data loaded from section API
-      parentType: 'page',
-      parentId: null,
-      apiEndpoint: 'bunny-stream',
-      // Collection option loaded from section
-      collectionOption: null
+      uploadIdCounter: 0
     };
   },
 
@@ -160,23 +168,7 @@ export default {
     }
   },
 
-  created() {
-    this.load();
-  },
-
   methods: {
-    async load() {
-      try {
-        const response = await this.$api.get(this.parent + '/sections/' + this.name);
-        this.parentType = response.parentType ?? 'page';
-        this.parentId = response.parentId ?? null;
-        this.apiEndpoint = response.apiEndpoint ?? 'bunny-stream';
-        this.collectionOption = response.collection ?? null;
-      } catch (error) {
-        console.error('Failed to load section data:', error);
-      }
-    },
-
     openFilePicker() {
       if (!this.isUploading) {
         this.$refs.fileInput.click();
@@ -215,7 +207,8 @@ export default {
       for (const file of videoFiles) {
         const upload = {
           id: ++this.uploadIdCounter,
-          file: file,
+          // Raw: a reactive proxy around a native File breaks slice() during the TUS upload
+          file: markRaw(file),
           filename: file.name,
           size: file.size,
           uploaded: 0,
@@ -253,7 +246,7 @@ export default {
           filename: upload.filename,
           parentType: this.parentType,
           parentId: this.parentId,
-          collection: this.collectionOption
+          collection: this.collection
         });
 
         if (!initResponse.videoId || !initResponse.tusCredentials) {
@@ -297,7 +290,7 @@ export default {
           }
         });
 
-        upload.tusUpload = tusUpload;
+        upload.tusUpload = markRaw(tusUpload);
 
         // Start upload directly (no resume for now to simplify debugging)
         tusUpload.start();
@@ -331,7 +324,7 @@ export default {
         // Remove completed upload after a delay, then reload
         setTimeout(() => {
           this.uploads = this.uploads.filter(u => u.id !== upload.id);
-          this.$reload();
+          this.$panel.view.reload();
         }, 2000);
 
       } catch (error) {
@@ -435,11 +428,6 @@ export default {
 }
 
 .k-bunny-upload-text span {
-  color: var(--color-gray-500);
-}
-
-.k-bunny-upload-help {
-  font-size: var(--text-xs);
   color: var(--color-gray-500);
 }
 
