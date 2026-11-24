@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Requires Kirby 6 and PHP 8.3+** (**breaking**). Kirby 5 sites stay on 2.x.
+- The direct upload is a field instead of a section (**breaking**): Kirby 6 no longer supports custom sections. Move `type: bunny-video-upload` from `sections:` to `fields:` in your blueprints; the type name and the `label`, `help`, `accept` and `collection` options are unchanged.
+- Panel bundle rebuilt for Vue 3 with kirbyup 4 (building needs Node 24+).
+- `fields/bunnyvideo` preset uses `type: filepicker` (Kirby 6 name of the `files` field).
+
+### Removed
+- The unused `max` option of the upload section.
+
 ## [2.0.0] - 2026-10-29
 
 ### Added

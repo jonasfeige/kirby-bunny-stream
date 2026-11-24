@@ -1,13 +1,16 @@
 # CLAUDE.md - kirby-bunny-stream
 
-A Kirby 5 plugin for Bunny Stream video hosting. Videos are uploaded to Bunny on file creation, replaced with tiny placeholders locally, and served via Bunny's CDN.
+A Kirby 6 plugin for Bunny Stream video hosting (3.x, branch `main`). Kirby 5 support lives on the `2.x` branch. Videos are uploaded to Bunny on file creation, replaced with tiny placeholders locally, and served via Bunny's CDN.
 
 ## Quick Reference
 
 ```bash
-# Build Vue component for Panel
-npm run dev    # Watch mode
-npm run build  # Production build
+# Build Vue components for Panel (kirbyup 4, needs Node 24+: `nvm use 24`)
+npm run dev    # Dev server with live reload
+npm run build  # Production build (index.js, index.css)
+
+# Tests
+composer install && vendor/bin/phpunit
 
 # Debug with Ray
 ray($message)->label('bunny-stream');
@@ -40,6 +43,21 @@ Packagist will detect the new tag within a few minutes. No manual action needed.
 **Do NOT put version in composer.json** — Packagist reads it from git tags only.
 
 ## Architecture Decisions
+
+### Kirby 6: the upload is a field, not a section
+
+Kirby 6 removed custom sections (`sections` extension, `/sections/` API routes). The direct
+upload is `BunnyVideoUploadField`, a `Kirby\Form\Field\DisplayField` registered under `fields`.
+Blueprint options are `#[Prop]` properties; `props()` adds `parentType`, `parentId` and
+`apiEndpoint`, so the Vue component needs no load request. In the Vue component, native objects
+kept in reactive state (the `File`, the tus upload) must be wrapped in `markRaw()`.
+
+### Local development with a symlinked checkout
+
+`composer install` puts a Kirby core into `kirby/` for the tests, and `index.php` loads this
+checkout's `vendor/autoload.php`. A site that symlinks the checkout therefore loads Kirby
+classes from here too, so the site's Kirby major must match the checkout's. `baukasten-v6`
+links `main`; the Kirby 5 `baukasten` links the `2.x` worktree (`../kirby-bunny-stream-2.x`).
 
 ### Why fileMethods, not fileModels
 
@@ -74,19 +92,18 @@ src/
   BunnyStreamClient.php       # API client (upload, delete, getVideo, cdnUrl, TUS credentials)
   BunnyStreamState.php        # State flags to prevent re-entrant processing
   BunnyVideoPreview.php       # Panel file preview (accepts, props, details)
+  BunnyVideoUploadField.php   # Direct upload field (DisplayField; props for the Vue component)
   VideoUploader.php           # Upload logic, collection resolution
   components/
     BunnyVideoPreview.vue     # Vue component for Panel preview
-    BunnyVideoUpload.vue      # Vue component for direct TUS upload section
+    BunnyVideoUpload.vue      # Vue component for the direct TUS upload field
   index.js                    # Vue component registration
-sections/
-  bunny-video-upload.php      # Direct upload section definition
 blueprints/
   files/
     bunny-video.yml           # Default file blueprint
     bunny-video-fields.yml    # Base blueprint for extending
   fields/
-    bunnyvideo.yml            # Preset field (selects only ready videos)
+    bunnyvideo.yml            # Preset filepicker field (selects only ready videos)
 ```
 
 ## How It Works
@@ -102,9 +119,9 @@ blueprints/
 
 ### Direct Upload Flow (Browser-Side TUS)
 
-For large files that exceed PHP upload limits, use the `bunny-video-upload` section:
+For large files that exceed PHP upload limits, use the `bunny-video-upload` field:
 
-1. User drops/selects video in Panel section
+1. User drops/selects video in the Panel field
 2. Vue component calls `POST /api/bunny-stream/init-upload`
    - Creates video record on Bunny
    - Returns TUS credentials (signature, expiration, videoId)
@@ -114,7 +131,7 @@ For large files that exceed PHP upload limits, use the `bunny-video-upload` sect
 4. On completion, Vue calls `POST /api/bunny-stream/finalize-upload`
    - Creates Kirby file record with placeholder content
    - Writes directly to filesystem (bypasses MIME validation)
-5. File appears in standard files section
+5. File appears in the standard file list
 
 **TUS Credentials**: Generated via `BunnyStreamClient::generateTusCredentials()`:
 ```php
@@ -213,7 +230,7 @@ Videos are organized into Bunny collections based on their parent:
 
 #### Custom Collection (per blueprint/section)
 
-Use the `collection` option in file blueprints or upload sections:
+Use the `collection` option in file blueprints or upload fields:
 
 ```yaml
 # Static collection name

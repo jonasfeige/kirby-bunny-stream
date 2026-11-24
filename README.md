@@ -14,8 +14,11 @@ A Kirby CMS plugin for seamless video hosting via [Bunny Stream](https://bunny.n
 
 ## Requirements
 
-- Kirby 5.0+
-- PHP 8.1+
+- Kirby 6.0+
+- PHP 8.3+
+
+On Kirby 5, stay on the 2.x releases: `composer require jonasfeige/kirby-bunny-stream:^2.0`.
+Upgrading from 2.x? See [Upgrading from 2.x](#upgrading-from-2x-kirby-5).
 
 ## Installation
 
@@ -63,7 +66,7 @@ Videos are organized into Bunny collections based on their parent:
 - **Site files**: `site`
 - **Page files**: `{page-id}` (e.g., `work/project-name`)
 
-#### Custom Collection (per blueprint/section)
+#### Custom Collection (per blueprint/field)
 
 Override the default collection using the `collection` option:
 
@@ -73,8 +76,8 @@ extends: files/bunny-video-fields
 options:
   collection: "{{ page.parent.id }}"
 
-# In upload section
-sections:
+# In upload field
+fields:
   upload:
     type: bunny-video-upload
     collection: "all-videos"
@@ -135,17 +138,37 @@ The plugin does **not** currently support:
 
 If you enable these features in Bunny, thumbnails will not load in the Panel or on your frontend.
 
+## Upgrading from 2.x (Kirby 5)
+
+3.0 requires Kirby 6. Kirby 6 removed custom Panel sections, so the direct upload is a field now:
+
+```yaml
+# 2.x
+sections:
+  videoUpload:
+    type: bunny-video-upload
+
+# 3.x
+fields:
+  videoUpload:
+    type: bunny-video-upload
+```
+
+The type name and the `label`, `help`, `accept` and `collection` options are unchanged. A
+`bunny-video-upload` left under `sections` shows an "Invalid section type" box in the Panel.
+Templates, file methods, stored content and config options need no changes.
+
 ## Usage
 
 ### Adding Videos
 
-Create a files section in your page blueprint:
+Add a file list to your page blueprint:
 
 ```yaml
-sections:
+fields:
   videos:
-    type: files
-    template: bunny-video
+    type: filelist
+    blueprint: bunny-video
     label: Videos
 ```
 
@@ -153,20 +176,20 @@ Upload a video and it will automatically be sent to Bunny Stream. The original f
 
 ### Direct Upload (Large Files)
 
-For large files that exceed PHP upload limits, use the direct upload section. This uploads directly from the browser to Bunny via the TUS protocol, bypassing your server entirely.
+For large files that exceed PHP upload limits, use the direct upload field. This uploads directly from the browser to Bunny via the TUS protocol, bypassing your server entirely.
 
 Add to your page blueprint:
 
 ```yaml
-sections:
-  video-upload:
+fields:
+  videoUpload:
     type: bunny-video-upload
     label: Upload Video
     help: Supports files up to 10GB
 
   videos:
-    type: files
-    template: bunny-video
+    type: filelist
+    blueprint: bunny-video
     create: false  # Disable standard upload
 ```
 
@@ -174,7 +197,7 @@ Both upload methods produce identical results – use whichever suits your needs
 
 | Method | Best for | Upload path |
 |--------|----------|-------------|
-| Standard (files section) | Small files, familiar UX | Browser → Server → Bunny |
+| Standard (file list) | Small files, familiar UX | Browser → Server → Bunny |
 | Direct (bunny-video-upload) | Large files (100MB+) | Browser → Bunny (TUS) |
 
 ### Stored thumbnails
@@ -192,17 +215,17 @@ image:
   either file keeps the pair.
 - Deleting the video deletes its thumbnail. Deleting only the thumbnail makes the plugin
   fetch it again on the next request (the way to refresh it after changing the frame on Bunny).
-- Editors never have to see these files: a files section or field lists them only when it
-  asks for `template: bunny-thumbnail`. Note that a files section **without** a `template`
-  filter lists every file of the page, thumbnails included, so filter your sections.
+- Editors never have to see these files: a file list or picker lists them only when it
+  asks for `blueprint: bunny-thumbnail`. Note that a file list **without** a `blueprint`
+  filter lists every file of the page, thumbnails included, so filter your lists.
 
 Show them if you want to:
 
 ```yaml
-sections:
+fields:
   thumbnails:
-    type: files
-    template: bunny-thumbnail
+    type: filelist
+    blueprint: bunny-thumbnail
     create: false
 ```
 
@@ -231,7 +254,7 @@ in your template before falling back to the plugin:
 extends: files/bunny-video
 fields:
   customthumbnail:
-    type: files
+    type: filepicker
     max: 1
 ```
 
@@ -250,12 +273,12 @@ fields:
     label: Select Video
 ```
 
-Or use a standard files field:
+Or use a standard file picker:
 
 ```yaml
 fields:
   video:
-    type: files
+    type: filepicker
     query: page.files.template("bunny-video")
     max: 1
 ```
