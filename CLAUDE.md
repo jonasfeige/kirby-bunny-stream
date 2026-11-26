@@ -121,6 +121,12 @@ For large files that exceed PHP upload limits, use the `bunny-video-upload` sect
    - The queue lives in `src/uploadManager.js` (one instance per Panel session), not in the
      component, so uploads survive navigation. `uploadManager.js`, `panelUploadManager.js`
      and `tests/js/` are identical on `main` and `2.x`: change them on both branches.
+
+Unfinished uploads are also kept in `localStorage` (`jonasfeige.kirby-bunny-stream.uploads`:
+video ID, TUS upload URL, credentials, context). After a closed tab, `manager.restore()` lists
+them as `interrupted`; adding the same file (name and size) continues the upload without a new
+init, within the six-hour signature lifetime. A Web Lock per video (`bunny-stream-upload:<id>`)
+keeps a second tab from treating a running upload as interrupted.
    - Progress tracking in UI
 4. On completion, Vue calls `POST /api/bunny-stream/finalize-upload`
    - Creates Kirby file record with placeholder content
