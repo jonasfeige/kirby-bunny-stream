@@ -45,6 +45,15 @@ Packagist will detect the new tag within a few minutes. No manual action needed.
 
 ## Architecture Decisions
 
+### Local development with a symlinked checkout
+
+`composer install` puts a Kirby core into `kirby/` for the tests, and `index.php` loads this
+checkout's `vendor/autoload.php`. A site that symlinks the checkout (the Kirby 5 `baukasten`)
+therefore loads Kirby classes from here too, so the site's Kirby version must match the
+checkout's exactly (same patch release, check `kirby/composer.json` on both sides). A mismatch
+shows up as errors from inside Kirby such as `Unknown named parameter` or `Call to protected
+method`, typically when a new file is listed for the first time.
+
 ### Why fileMethods, not fileModels
 
 **Kirby does NOT support `fileModels` as a plugin extension.** Only `pageModels`, `blockModels`, and `userModels` exist. We tried registering `fileModels` but Kirby silently ignores it.
