@@ -63,6 +63,15 @@ Picked by Jonas on 2026-11-26: A plus a.
   still on the view the upload was started from.
 - No PHP changes. The TUS signature is valid for six hours.
 
+## Changed after the final review (2026-11-26)
+
+- Dismiss after a failed finalize does not delete the video: it is fully uploaded, and the Kirby
+  file may exist although the request failed.
+- tus keeps retrying while the browser is offline (`onShouldRetry` without the online check);
+  the library default gives up at once, which made the retry window useless for a dropped
+  connection.
+- Every failure shows an error notification, since the field may not be on screen.
+
 ## Known limit
 
 Closing the tab on a failed upload despite the warning leaves an orphan on Bunny that blocks that

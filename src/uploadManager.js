@@ -63,6 +63,9 @@ export function createUploadManager(deps) {
     item.stage = stage;
     item.error = (error && error.message) || fallback;
     changed();
+
+    // The field may not be on screen: say so wherever the editor is now
+    deps.notify.error(`Upload of ${item.filename} failed: ${item.error}`);
   }
 
   // Deletes the video record on Bunny. Never blocks the UI on a failed cleanup.
@@ -139,6 +142,13 @@ export function createUploadManager(deps) {
       endpoint: credentials.endpoint,
       // Keeps trying for about four minutes before the item fails
       retryDelays: [0, 3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000],
+      // tus-js-client's default rule gives up at once while the browser is offline, which
+      // is exactly the dropped connection the delays are for. Same rule without that check:
+      // retry unless the server rejected the request.
+      onShouldRetry: error => {
+        const status = error && error.originalResponse ? error.originalResponse.getStatus() : 0;
+        return status < 400 || status >= 500 || status === 409 || status === 423;
+      },
       chunkSize: 5 * 1024 * 1024,
       metadata: {
         filetype: item.file.type,
@@ -326,7 +336,11 @@ export function createUploadManager(deps) {
       processQueue();
     },
 
-    /** Removes a failed upload and deletes its video record on Bunny. */
+    /**
+     * Removes a failed upload and deletes its video record on Bunny. Not after a failed
+     * finalize: the video is fully uploaded then, and the Kirby file may exist although
+     * the request failed, so the video stays.
+     */
     async dismiss(id) {
       const item = find(id);
       if (!item || item.status !== 'error') {
@@ -336,7 +350,7 @@ export function createUploadManager(deps) {
       remove(item);
       changed();
 
-      if (item.videoId) {
+      if (item.videoId && item.stage !== 'finalize') {
         await cleanUp(item.context.apiEndpoint, item.videoId, item.collectionId);
       }
     }
