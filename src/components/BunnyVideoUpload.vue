@@ -18,28 +18,14 @@
         @change="onFileSelect"
       >
 
-      <!-- Idle state -->
-      <div v-if="!isUploading && uploads.length === 0" class="k-bunny-upload-idle">
-        <div class="k-bunny-upload-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
-        </div>
-        <div class="k-bunny-upload-text">
-          <strong>Drop videos here</strong> <span>or click to browse</span>
-        </div>
-        <div v-if="help" class="k-bunny-upload-help">{{ help }}</div>
-      </div>
-
       <!-- Upload queue -->
-      <div v-if="uploads.length > 0" class="k-bunny-upload-queue" @click.stop>
+      <div v-if="uploads.length > 0" class="k-bunny-upload-queue">
         <div
           v-for="upload in uploads"
           :key="upload.id"
           class="k-bunny-upload-item"
-          :class="'is-' + upload.status"
+          :class="['is-' + upload.status, { 'is-expired': upload.expired }]"
+          @click.stop="onItemClick(upload)"
         >
           <div class="k-bunny-upload-item-info">
             <span class="k-bunny-upload-item-name">{{ upload.filename }}</span>
@@ -71,7 +57,7 @@
               Interrupted. Too old to continue: dismiss it, then upload the file again.
             </template>
             <template v-else>
-              Interrupted at {{ upload.progress.toFixed(0) }}%. Add the same file again to continue.
+              Interrupted at {{ upload.progress.toFixed(0) }}%. Click here or drop the same file to continue.
             </template>
           </div>
           <div v-else-if="upload.status === 'finalizing'" class="k-bunny-upload-status">
@@ -113,19 +99,6 @@
           <!-- Retry or dismiss a failed upload -->
           <div v-else-if="upload.status === 'error' || upload.status === 'interrupted'" class="k-bunny-upload-actions">
             <button
-              v-if="upload.status === 'interrupted' && !upload.expired"
-              type="button"
-              class="k-bunny-upload-action"
-              title="Choose the same file again to continue"
-              @click.stop="$refs.fileInput.click()"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-            </button>
-            <button
               v-if="upload.status === 'error'"
               type="button"
               class="k-bunny-upload-action"
@@ -150,6 +123,20 @@
             </button>
           </div>
         </div>
+      </div>
+      <!-- Prompt: shown whenever the zone accepts files, also below listed uploads -->
+      <div v-if="!isUploading" class="k-bunny-upload-idle" :class="{ 'has-queue': uploads.length > 0 }">
+        <div class="k-bunny-upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
+        <div class="k-bunny-upload-text">
+          <strong>Drop videos here</strong> <span>or click to browse</span>
+        </div>
+        <div v-if="help" class="k-bunny-upload-help">{{ help }}</div>
       </div>
     </div>
   </k-section>
@@ -287,6 +274,14 @@ export default {
       }
     },
 
+    // An interrupted upload continues with its file: the whole item opens the file picker.
+    // Clicks on any other item do nothing, so a near miss on its buttons opens no picker.
+    onItemClick(upload) {
+      if (upload.status === 'interrupted' && !upload.expired) {
+        this.$refs.fileInput.click();
+      }
+    },
+
     cancel(id) {
       this.manager.cancel(id);
     },
@@ -369,6 +364,15 @@ export default {
   color: var(--color-gray-500);
 }
 
+/* The prompt below listed uploads: smaller, without the icon */
+.k-bunny-upload-idle.has-queue {
+  margin-top: var(--spacing-4);
+}
+
+.k-bunny-upload-idle.has-queue .k-bunny-upload-icon {
+  display: none;
+}
+
 /* Upload queue */
 .k-bunny-upload-queue {
   display: flex;
@@ -381,6 +385,14 @@ export default {
   border-radius: var(--rounded-sm);
   padding: var(--spacing-3);
   position: relative;
+}
+
+.k-bunny-upload-item.is-interrupted:not(.is-expired) {
+  cursor: pointer;
+}
+
+.k-bunny-upload-item.is-interrupted:not(.is-expired):hover {
+  background: var(--color-gray-200);
 }
 
 .k-bunny-upload-item.is-complete {
