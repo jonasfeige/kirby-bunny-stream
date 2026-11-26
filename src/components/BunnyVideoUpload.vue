@@ -26,6 +26,8 @@
           class="k-bunny-upload-item"
           :class="['is-' + upload.status, { 'is-expired': upload.expired }]"
           @click.stop="onItemClick(upload)"
+          @dragover.prevent.stop
+          @drop.prevent.stop="onItemDrop(upload, $event)"
         >
           <div class="k-bunny-upload-item-info">
             <span class="k-bunny-upload-item-name">{{ upload.filename }}</span>
@@ -52,12 +54,12 @@
           <div v-else-if="upload.status === 'initializing'" class="k-bunny-upload-status">
             Initializing...
           </div>
-          <div v-else-if="upload.status === 'interrupted'" class="k-bunny-upload-status">
+          <div v-else-if="upload.status === 'interrupted'" class="k-bunny-upload-status is-interrupted">
             <template v-if="upload.expired">
               Interrupted. Too old to continue: dismiss it, then upload the file again.
             </template>
             <template v-else>
-              Interrupted at {{ upload.progress.toFixed(0) }}%. Click here or drop the same file to continue.
+              Interrupted at {{ upload.progress.toFixed(0) }}%. Click here or drop the same file here to continue.
             </template>
           </div>
           <div v-else-if="upload.status === 'finalizing'" class="k-bunny-upload-status">
@@ -179,6 +181,8 @@ export default {
   data() {
     return {
       isDragging: false,
+      // The interrupted upload the file picker was opened for; null when opened by the zone
+      continuing: null,
       // Plain snapshots from the upload manager, which owns the queue and outlives this section
       uploads: [],
       // Data loaded from section API
@@ -235,8 +239,10 @@ export default {
       this.uploads = this.manager.list(this.scope);
     },
 
+    // The zone takes any new video
     openFilePicker() {
       if (!this.isUploading) {
+        this.continuing = null;
         this.$refs.fileInput.click();
       }
     },
@@ -255,30 +261,65 @@ export default {
     },
 
     onFileSelect(event) {
-      this.queueFiles(Array.from(event.target.files));
+      const files = Array.from(event.target.files);
+
+      if (this.continuing !== null) {
+        this.continueUpload(this.continuing, files);
+        this.continuing = null;
+      } else {
+        this.queueFiles(files);
+      }
+
       // Reset input so same file can be selected again
       event.target.value = '';
     },
 
-    queueFiles(files) {
-      const queued = this.manager.add(files, {
+    // Where uploads from this field go
+    context() {
+      return {
         scope: this.scope,
         apiEndpoint: this.apiEndpoint,
         parentType: this.parentType,
         parentId: this.parentId,
         collection: this.collectionOption
-      });
+      };
+    },
+
+    queueFiles(files) {
+      const queued = this.manager.add(files, this.context());
 
       if (queued === 0) {
         this.$panel.notification.error('Please select video files only');
       }
     },
 
-    // An interrupted upload continues with its file: the whole item opens the file picker.
+    // An interrupted item takes only its own file again, by click or by drop.
     // Clicks on any other item do nothing, so a near miss on its buttons opens no picker.
     onItemClick(upload) {
       if (upload.status === 'interrupted' && !upload.expired) {
+        this.continuing = upload;
         this.$refs.fileInput.click();
+      }
+    },
+
+    onItemDrop(upload, event) {
+      this.isDragging = false;
+      const files = Array.from(event.dataTransfer.files);
+
+      if (upload.status === 'interrupted' && !upload.expired) {
+        this.continueUpload(upload, files);
+      } else if (!this.isUploading) {
+        this.queueFiles(files);
+      }
+    },
+
+    continueUpload(upload, files) {
+      const context = this.context();
+
+      if (!files.some(file => this.manager.continueWith(upload.id, file, context))) {
+        this.$panel.notification.error(
+          `That is not the interrupted file. Choose ${upload.filename} (${this.formatSize(upload.size)}) to continue, or use the upload area for a new video.`
+        );
       }
     },
 
@@ -462,6 +503,10 @@ export default {
 
 .k-bunny-upload-status.is-success {
   color: var(--color-positive);
+}
+
+.k-bunny-upload-status.is-interrupted {
+  color: var(--color-red-700);
 }
 
 .k-bunny-upload-status.is-error {

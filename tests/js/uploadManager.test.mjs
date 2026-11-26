@@ -528,3 +528,33 @@ test('garbage in browser storage is ignored', async () => {
   await m.restore();
   assert.deepEqual(m.list('s1'), []);
 });
+
+// --- Continuing through the interrupted item itself: only the same file is accepted ---
+
+test('continueWith accepts the same file and continues the upload', async () => {
+  await interrupt();
+  const ok = m.continueWith(m.list('s1')[0].id, video('a.mp4'), ctx); await tick();
+  assert.equal(ok, true);
+  assert.equal(m.list('s1').length, 1);
+  assert.equal(m.list('s1')[0].status, 'uploading');
+  assert.equal(tusUploads[1].options.uploadUrl, 'https://tus.example/files/0');
+  assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 1);
+});
+
+test('continueWith rejects another file and starts nothing', async () => {
+  await interrupt();
+  const before = posts.length;
+  assert.equal(m.continueWith(m.list('s1')[0].id, video('b.mp4'), ctx), false);
+  assert.equal(m.continueWith(m.list('s1')[0].id, video('a.mp4', 999), ctx), false);
+  await tick();
+  assert.deepEqual(m.list('s1').map(u => u.status), ['interrupted']);
+  assert.equal(posts.length, before);
+  assert.equal(tusUploads.length, 1);
+});
+
+test('continueWith rejects an expired upload', async () => {
+  await interrupt();
+  state.now = 123;
+  assert.equal(m.continueWith(m.list('s1')[0].id, video('a.mp4'), ctx), false);
+  assert.equal(m.list('s1')[0].status, 'interrupted');
+});
