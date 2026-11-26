@@ -20,9 +20,35 @@ export function createUploadManager(deps) {
   const items = [];
   const subscribers = new Set();
   let nextId = 0;
+  let guarding = false;
+
+  const isActive = item =>
+    item.status === 'pending' ||
+    item.status === 'initializing' ||
+    item.status === 'uploading' ||
+    item.status === 'finalizing';
+
+  // Asks the browser to confirm a reload or close while uploads would be lost
+  function onBeforeUnload(event) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
 
   function changed() {
+    const active = items.some(isActive);
+
+    if (active && !guarding) {
+      deps.win.addEventListener('beforeunload', onBeforeUnload);
+    } else if (!active && guarding) {
+      deps.win.removeEventListener('beforeunload', onBeforeUnload);
+    }
+    guarding = active;
+
     subscribers.forEach(fn => fn());
+  }
+
+  function find(id) {
+    return items.find(item => item.id === id);
   }
 
   function remove(item) {
@@ -39,6 +65,15 @@ export function createUploadManager(deps) {
     changed();
   }
 
+  // Deletes the video record on Bunny. Never blocks the UI on a failed cleanup.
+  async function cleanUp(apiEndpoint, videoId, collectionId) {
+    try {
+      await deps.api.post(apiEndpoint + '/cancel-upload', { videoId, collectionId });
+    } catch (error) {
+      // The record stays on Bunny and has to be deleted there
+    }
+  }
+
   // One upload at a time; a failed item does not block the queue
   function processQueue() {
     if (items.some(i => i.status === 'initializing' || i.status === 'uploading')) {
@@ -46,7 +81,14 @@ export function createUploadManager(deps) {
     }
 
     const next = items.find(i => i.status === 'pending');
-    if (next) {
+    if (!next) {
+      return;
+    }
+
+    // An item that already has its tus upload is a retry: continue it, don't start over
+    if (next.tus) {
+      resume(next);
+    } else {
       initialize(next);
     }
   }
@@ -66,6 +108,14 @@ export function createUploadManager(deps) {
         collection: item.context.collection
       });
 
+      // Cancelled while the request was running: the video now exists on Bunny, remove it
+      if (item.cancelled) {
+        if (response.videoId) {
+          cleanUp(item.context.apiEndpoint, response.videoId, response.collectionId);
+        }
+        return;
+      }
+
       if (!response.videoId || !response.tusCredentials) {
         throw new Error('Invalid init response');
       }
@@ -75,6 +125,9 @@ export function createUploadManager(deps) {
 
       upload(item, response.tusCredentials);
     } catch (error) {
+      if (item.cancelled) {
+        return;
+      }
       fail(item, 'init', error, 'Failed to initialize upload');
       processQueue();
     }
@@ -84,7 +137,8 @@ export function createUploadManager(deps) {
   function upload(item, credentials) {
     item.tus = deps.createTusUpload(item.file, {
       endpoint: credentials.endpoint,
-      retryDelays: [0, 3000, 5000, 10000, 20000],
+      // Keeps trying for about four minutes before the item fails
+      retryDelays: [0, 3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000],
       chunkSize: 5 * 1024 * 1024,
       metadata: {
         filetype: item.file.type,
@@ -97,6 +151,9 @@ export function createUploadManager(deps) {
         LibraryId: String(credentials.libraryId)
       },
       onError: error => {
+        if (item.cancelled) {
+          return;
+        }
         fail(item, 'upload', error, 'Upload failed');
         processQueue();
       },
@@ -105,10 +162,22 @@ export function createUploadManager(deps) {
         item.progress = (bytesUploaded / bytesTotal) * 100;
         changed();
       },
-      onSuccess: () => finalize(item)
+      onSuccess: () => {
+        if (item.cancelled) {
+          return;
+        }
+        return finalize(item);
+      }
     });
 
+    resume(item);
+  }
+
+  // Starts the tus upload, or continues it from the last uploaded byte after a failure
+  function resume(item) {
     item.status = 'uploading';
+    item.stage = null;
+    item.error = null;
     changed();
     item.tus.start();
   }
@@ -137,6 +206,11 @@ export function createUploadManager(deps) {
       deps.schedule(() => {
         remove(item);
         changed();
+
+        // Show the new file, unless the Panel has moved on to another view
+        if (deps.view.path() === item.viewPath) {
+          deps.view.reload();
+        }
       }, 2000);
     } catch (error) {
       fail(item, 'finalize', error, 'Failed to create file record');
@@ -206,12 +280,65 @@ export function createUploadManager(deps) {
     },
 
     hasActive() {
-      return items.some(item =>
-        item.status === 'pending' ||
-        item.status === 'initializing' ||
-        item.status === 'uploading' ||
-        item.status === 'finalizing'
-      );
+      return items.some(isActive);
+    },
+
+    /** Stops a waiting or running upload and deletes its video record on Bunny. */
+    async cancel(id) {
+      const item = find(id);
+      if (!item || !['pending', 'initializing', 'uploading'].includes(item.status)) {
+        return;
+      }
+
+      item.cancelled = true;
+      if (item.tus) {
+        item.tus.abort();
+      }
+
+      remove(item);
+      changed();
+      processQueue();
+
+      if (item.videoId) {
+        await cleanUp(item.context.apiEndpoint, item.videoId, item.collectionId);
+      }
+    },
+
+    /**
+     * Retries a failed upload at the step that failed. A failed transfer continues from
+     * the last uploaded byte; it waits its turn if another upload is running.
+     */
+    retry(id) {
+      const item = find(id);
+      if (!item || item.status !== 'error') {
+        return;
+      }
+
+      if (item.stage === 'finalize') {
+        finalize(item);
+        return;
+      }
+
+      item.status = 'pending';
+      item.stage = null;
+      item.error = null;
+      changed();
+      processQueue();
+    },
+
+    /** Removes a failed upload and deletes its video record on Bunny. */
+    async dismiss(id) {
+      const item = find(id);
+      if (!item || item.status !== 'error') {
+        return;
+      }
+
+      remove(item);
+      changed();
+
+      if (item.videoId) {
+        await cleanUp(item.context.apiEndpoint, item.videoId, item.collectionId);
+      }
     }
   };
 }

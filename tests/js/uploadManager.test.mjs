@@ -157,3 +157,122 @@ test('unsubscribe stops notifications', () => {
   m.add([video('a.mp4')], ctx);
   assert.equal(calls, 0);
 });
+
+test('tus retries for about four minutes before giving up', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.deepEqual(tusUploads[0].options.retryDelays, [0, 3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000]);
+});
+
+test('a tus error marks the item failed at the upload stage and moves on', async () => {
+  m.add([video('a.mp4'), video('b.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(new Error('offline')); await tick();
+  const [a, b] = m.list('s1');
+  assert.deepEqual([a.status, a.stage, a.error], ['error', 'upload', 'offline']);
+  assert.equal(b.status, 'uploading');
+});
+
+test('retry at the upload stage restarts the same tus upload without a new init', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(new Error('offline'));
+  m.retry(m.list('s1')[0].id); await tick();
+  assert.equal(tusUploads.length, 1);
+  assert.equal(tusUploads[0].started, 2);
+  assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 1);
+  assert.equal(m.list('s1')[0].status, 'uploading');
+});
+
+test('retry at the finalize stage repeats only the finalize request', async () => {
+  failNext('finalize-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  assert.deepEqual([m.list('s1')[0].status, m.list('s1')[0].stage], ['error', 'finalize']);
+  m.retry(m.list('s1')[0].id); await tick();
+  assert.equal(m.list('s1')[0].status, 'complete');
+  assert.equal(tusUploads[0].started, 1);
+});
+
+test('retry at the init stage repeats init', async () => {
+  failNext('init-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.equal(m.list('s1')[0].stage, 'init');
+  m.retry(m.list('s1')[0].id); await tick();
+  assert.equal(m.list('s1')[0].status, 'uploading');
+});
+
+test('retry at the upload stage waits its turn while another upload is running', async () => {
+  m.add([video('a.mp4'), video('b.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(new Error('offline')); await tick();
+  m.retry(m.list('s1')[0].id); await tick();
+  assert.equal(tusUploads[0].started, 1);
+  assert.equal(m.list('s1')[0].status, 'pending');
+  await tusUploads[1].options.onSuccess(); await tick();
+  assert.equal(tusUploads[0].started, 2);
+  assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 2);
+});
+
+test('dismiss deletes the Bunny record and removes the item', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(new Error('offline'));
+  await m.dismiss(m.list('s1')[0].id);
+  assert.deepEqual(posts.at(-1), ['bunny-stream/cancel-upload', { videoId: 'v1', collectionId: 'c1' }]);
+  assert.deepEqual(m.list('s1'), []);
+});
+
+test('dismiss after a failed init sends no cleanup request', async () => {
+  failNext('init-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  await m.dismiss(m.list('s1')[0].id);
+  assert.equal(posts.filter(p => p[0].endsWith('cancel-upload')).length, 0);
+  assert.deepEqual(m.list('s1'), []);
+});
+
+test('dismiss removes the item even when the cleanup request fails', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(new Error('offline'));
+  failNext('cancel-upload');
+  await m.dismiss(m.list('s1')[0].id);
+  assert.deepEqual(m.list('s1'), []);
+});
+
+test('cancel while uploading aborts, cleans up, removes the item and starts the next', async () => {
+  m.add([video('a.mp4'), video('b.mp4')], ctx); await tick();
+  await m.cancel(m.list('s1')[0].id); await tick();
+  assert.equal(tusUploads[0].aborted, 1);
+  assert.ok(posts.some(p => p[0].endsWith('cancel-upload')));
+  assert.deepEqual(m.list('s1').map(u => [u.filename, u.status]), [['b.mp4', 'uploading']]);
+});
+
+test('cancel during init starts no tus upload and cleans up the record once init returns', async () => {
+  const gate = holdNext('init-upload');
+  m.add([video('a.mp4')], ctx);
+  await m.cancel(m.list('s1')[0].id);
+  gate.release(); await tick();
+  assert.equal(tusUploads.length, 0);
+  assert.deepEqual(posts.at(-1), ['bunny-stream/cancel-upload', { videoId: 'v1', collectionId: 'c1' }]);
+});
+
+test('the unload guard exists only while something is active', async () => {
+  assert.equal(listeners.beforeunload.length, 0);
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.equal(listeners.beforeunload.length, 1);
+  const e = { preventDefault() { this.prevented = true; } };
+  listeners.beforeunload[0](e);
+  assert.equal(e.prevented, true);
+  tusUploads[0].options.onError(new Error('offline'));
+  assert.equal(listeners.beforeunload.length, 0);
+});
+
+test('the view reloads after completion only when still on the starting view', async () => {
+  state.path = 'pages/work+x';
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  scheduled.shift()[0]();
+  assert.equal(state.reloads, 1);
+
+  m.add([video('b.mp4')], ctx); await tick();
+  state.path = 'pages/elsewhere';
+  await tusUploads[1].options.onSuccess(); await tick();
+  scheduled.shift()[0]();
+  assert.equal(state.reloads, 1);
+  assert.equal(notes.filter(n => n[0] === 'success').length, 2);
+});
