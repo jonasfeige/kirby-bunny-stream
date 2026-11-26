@@ -70,8 +70,11 @@ keeps a second tab from treating a running upload as interrupted.
 
 `composer install` puts a Kirby core into `kirby/` for the tests, and `index.php` loads this
 checkout's `vendor/autoload.php`. A site that symlinks the checkout therefore loads Kirby
-classes from here too, so the site's Kirby major must match the checkout's. `baukasten-v6`
-links `main`; the Kirby 5 `baukasten` links the `2.x` worktree (`../kirby-bunny-stream-2.x`).
+classes from here too, so the site's Kirby version must match the checkout's exactly (same
+patch release, check `kirby/composer.json` on both sides). A mismatch shows up as errors from
+inside Kirby such as `Unknown named parameter` or `Call to protected method`, typically when a
+new file is listed for the first time. `baukasten-v6` links `main`; the Kirby 5 `baukasten`
+links the `2.x` worktree (`../kirby-bunny-stream-2.x`).
 
 ### Why fileMethods, not fileModels
 
