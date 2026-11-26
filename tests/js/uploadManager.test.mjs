@@ -22,7 +22,7 @@ const ctx = {
   collection: null
 };
 
-let m, posts, tusUploads, notes, scheduled, state, listeners, failing, held;
+let m, posts, tusUploads, notes, scheduled, state, listeners, failing, held, answers;
 
 const video = (name, size = 100) => ({ name, size, type: 'video/mp4' });
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -30,6 +30,9 @@ const route = path => path.split('/').pop();
 
 // The next request to this route rejects
 const failNext = name => failing.add(name);
+
+// The next request to this route resolves with this response
+const answerNext = (name, response) => answers.set(name, response);
 
 // The next request to this route waits until release() is called
 const holdNext = name => {
@@ -48,6 +51,7 @@ beforeEach(() => {
   listeners = { beforeunload: [] };
   failing = new Set();
   held = new Map();
+  answers = new Map();
 
   m = createUploadManager({
     api: {
@@ -63,6 +67,11 @@ beforeEach(() => {
           failing.delete(name);
           throw new Error(name + ' failed');
         }
+        if (answers.has(name)) {
+          const response = answers.get(name);
+          answers.delete(name);
+          return response;
+        }
         return name === 'init-upload' ? INIT_RESPONSE : { success: true };
       }
     },
@@ -72,7 +81,9 @@ beforeEach(() => {
         options,
         started: 0,
         aborted: 0,
-        start() { this.started++; },
+        url: null,
+        // Like tus-js-client: the upload URL exists once the upload was created on the server
+        start() { this.started++; this.url = this.options.uploadUrl || 'https://tus.example/files/' + tusUploads.indexOf(this); },
         abort() { this.aborted++; }
       };
       tusUploads.push(upload);
@@ -171,12 +182,15 @@ test('a tus error marks the item failed at the upload stage and moves on', async
   assert.equal(b.status, 'uploading');
 });
 
-test('retry at the upload stage restarts the same tus upload without a new init', async () => {
+test('retry at the upload stage continues the same upload URL with fresh retries, without a new init', async () => {
   m.add([video('a.mp4')], ctx); await tick();
   tusUploads[0].options.onError(new Error('offline'));
   m.retry(m.list('s1')[0].id); await tick();
-  assert.equal(tusUploads.length, 1);
-  assert.equal(tusUploads[0].started, 2);
+  // A new tus object (its automatic retries start over) that resumes the existing upload
+  assert.equal(tusUploads.length, 2);
+  assert.equal(tusUploads[1].options.uploadUrl, 'https://tus.example/files/0');
+  assert.deepEqual(tusUploads[1].options.headers, tusUploads[0].options.headers);
+  assert.equal(tusUploads[1].started, 1);
   assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 1);
   assert.equal(m.list('s1')[0].status, 'uploading');
 });
@@ -203,10 +217,10 @@ test('retry at the upload stage waits its turn while another upload is running',
   m.add([video('a.mp4'), video('b.mp4')], ctx); await tick();
   tusUploads[0].options.onError(new Error('offline')); await tick();
   m.retry(m.list('s1')[0].id); await tick();
-  assert.equal(tusUploads[0].started, 1);
+  assert.equal(tusUploads.length, 2);
   assert.equal(m.list('s1')[0].status, 'pending');
   await tusUploads[1].options.onSuccess(); await tick();
-  assert.equal(tusUploads[0].started, 2);
+  assert.equal(tusUploads[2].options.uploadUrl, 'https://tus.example/files/0');
   assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 2);
 });
 
@@ -244,7 +258,7 @@ test('cancel while uploading aborts, cleans up, removes the item and starts the 
 
 test('cancel during init starts no tus upload and cleans up the record once init returns', async () => {
   const gate = holdNext('init-upload');
-  m.add([video('a.mp4')], ctx);
+  m.add([video('a.mp4')], ctx); await tick();   // the init request is now in flight
   await m.cancel(m.list('s1')[0].id);
   gate.release(); await tick();
   assert.equal(tusUploads.length, 0);
@@ -301,4 +315,38 @@ test('a failed upload is announced with a notification', async () => {
   m.add([video('a.mp4')], ctx); await tick();
   tusUploads[0].options.onError(new Error('offline'));
   assert.deepEqual(notes, [['error', 'Upload of a.mp4 failed: offline']]);
+});
+
+test('the next upload waits until a cancelled video is deleted on Bunny', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  const gate = holdNext('cancel-upload');
+  m.cancel(m.list('s1')[0].id);
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 1);
+  gate.release(); await tick();
+  assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 2);
+});
+
+test('a cleanup request that fails is announced', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  failNext('cancel-upload');
+  await m.cancel(m.list('s1')[0].id);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0][0], 'error');
+  assert.match(notes[0][1], /a\.mp4/);
+});
+
+test('a cleanup the server reports as failed is announced', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  answerNext('cancel-upload', { success: false, error: 'nope' });
+  await m.cancel(m.list('s1')[0].id);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0][0], 'error');
+});
+
+test('cancel before the init request went out sends nothing at all', async () => {
+  m.add([video('a.mp4')], ctx);
+  await m.cancel(m.list('s1')[0].id); await tick();
+  assert.deepEqual(posts, []);
+  assert.equal(tusUploads.length, 0);
 });
