@@ -118,7 +118,7 @@
             <button
               type="button"
               class="k-bunny-upload-action is-negative"
-              title="Dismiss and delete the video on Bunny"
+              :title="upload.stage === 'finalize' ? 'Dismiss (the uploaded video stays on Bunny)' : 'Dismiss and delete the unfinished video on Bunny'"
               @click.stop="dismiss(upload.id)"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

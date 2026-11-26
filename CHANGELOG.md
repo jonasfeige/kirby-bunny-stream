@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Direct uploads stay visible: leaving the page or switching tabs no longer hides a running upload, the section shows it again when you come back.
-- Failed direct uploads can be retried (continues from the last uploaded byte) or dismissed (deletes the video on Bunny). The automatic retry window after a dropped connection is about four minutes instead of 40 seconds.
+- Failed direct uploads can be retried (continues from the last uploaded byte) or dismissed (deletes the unfinished video on Bunny), and are announced with a notification. The automatic retry window after a dropped connection is about four minutes instead of 40 seconds.
 - The browser asks for confirmation before a reload or close would abort running uploads.
 
 ### Fixed

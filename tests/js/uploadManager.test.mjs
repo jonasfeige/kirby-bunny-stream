@@ -276,3 +276,29 @@ test('the view reloads after completion only when still on the starting view', a
   assert.equal(state.reloads, 1);
   assert.equal(notes.filter(n => n[0] === 'success').length, 2);
 });
+
+test('dismiss after a failed finalize keeps the fully uploaded video on Bunny', async () => {
+  failNext('finalize-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  await m.dismiss(m.list('s1')[0].id);
+  assert.equal(posts.filter(p => p[0].endsWith('cancel-upload')).length, 0);
+  assert.deepEqual(m.list('s1'), []);
+});
+
+test('tus keeps retrying while the browser is offline, but not on a rejected request', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  const shouldRetry = tusUploads[0].options.onShouldRetry;
+  const withStatus = status => ({ originalResponse: { getStatus: () => status } });
+  assert.equal(shouldRetry({ originalResponse: null }), true);   // no response: network down
+  assert.equal(shouldRetry(withStatus(502)), true);
+  assert.equal(shouldRetry(withStatus(423)), true);
+  assert.equal(shouldRetry(withStatus(409)), true);
+  assert.equal(shouldRetry(withStatus(403)), false);
+});
+
+test('a failed upload is announced with a notification', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(new Error('offline'));
+  assert.deepEqual(notes, [['error', 'Upload of a.mp4 failed: offline']]);
+});
