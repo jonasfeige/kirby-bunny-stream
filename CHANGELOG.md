@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-11-26
+
+### Added
+- Direct uploads stay visible: leaving the page or switching tabs no longer hides a running upload, the section shows it again when you come back.
+- Failed direct uploads can be retried (continues from the last uploaded byte) or dismissed (deletes the video on Bunny). The automatic retry window after a dropped connection is about four minutes instead of 40 seconds.
+- The browser asks for confirmation before a reload or close would abort running uploads.
+
+### Fixed
+- A failed direct upload no longer leaves a video behind on Bunny that blocks the filename: dismissing or cancelling it deletes the video.
+- A direct upload that finishes while another view is open no longer reloads that view.
+
 ## [2.0.0] - 2026-10-29
 
 ### Added

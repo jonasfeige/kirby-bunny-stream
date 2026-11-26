@@ -7,7 +7,11 @@ A Kirby 5 plugin for Bunny Stream video hosting. Videos are uploaded to Bunny on
 ```bash
 # Build Vue component for Panel
 npm run dev    # Watch mode
-npm run build  # Production build
+npm run build  # Production build (pinned to kirbyup 3; kirbyup 4 builds for Kirby 6)
+
+# Tests
+vendor/bin/phpunit
+npm test       # upload manager (node --test, Node 22.7+)
 
 # Debug with Ray
 ray($message)->label('bunny-stream');
@@ -77,7 +81,9 @@ src/
   VideoUploader.php           # Upload logic, collection resolution
   components/
     BunnyVideoPreview.vue     # Vue component for Panel preview
-    BunnyVideoUpload.vue      # Vue component for direct TUS upload section
+    BunnyVideoUpload.vue      # Vue component for direct TUS upload section (view only)
+  uploadManager.js            # Direct upload queue: init, tus, finalize, retry, cancel (no Vue, no globals)
+  panelUploadManager.js       # The shared manager instance, wired to window.panel and tus-js-client
   index.js                    # Vue component registration
 sections/
   bunny-video-upload.php      # Direct upload section definition
@@ -109,7 +115,12 @@ For large files that exceed PHP upload limits, use the `bunny-video-upload` sect
    - Creates video record on Bunny
    - Returns TUS credentials (signature, expiration, videoId)
 3. Browser uploads directly to Bunny via TUS protocol (`tus-js-client`)
-   - Resumable, chunked uploads (5MB chunks)
+   - Chunked uploads (5MB chunks), retried automatically for about four minutes
+   - A failed upload stays in the list: Retry continues from the last byte, Dismiss deletes
+     the video on Bunny (`cancel-upload`)
+   - The queue lives in `src/uploadManager.js` (one instance per Panel session), not in the
+     component, so uploads survive navigation. `uploadManager.js`, `panelUploadManager.js`
+     and `tests/js/` are identical on `main` and `2.x`: change them on both branches.
    - Progress tracking in UI
 4. On completion, Vue calls `POST /api/bunny-stream/finalize-upload`
    - Creates Kirby file record with placeholder content

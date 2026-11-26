@@ -84,18 +84,49 @@
             {{ upload.error || 'Upload failed' }}
           </div>
 
-          <!-- Cancel button -->
-          <button
-            v-if="upload.status === 'uploading' || upload.status === 'pending'"
-            class="k-bunny-upload-cancel"
-            @click.stop="cancelUpload(upload)"
-            title="Cancel upload"
+          <!-- Cancel a waiting or running upload -->
+          <div
+            v-if="upload.status === 'uploading' || upload.status === 'pending' || upload.status === 'initializing'"
+            class="k-bunny-upload-actions"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+            <button
+              type="button"
+              class="k-bunny-upload-action is-negative"
+              title="Cancel upload"
+              @click.stop="cancel(upload.id)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Retry or dismiss a failed upload -->
+          <div v-else-if="upload.status === 'error'" class="k-bunny-upload-actions">
+            <button
+              type="button"
+              class="k-bunny-upload-action"
+              title="Retry upload"
+              @click.stop="retry(upload.id)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="k-bunny-upload-action is-negative"
+              title="Dismiss and delete the video on Bunny"
+              @click.stop="dismiss(upload.id)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -103,7 +134,7 @@
 </template>
 
 <script>
-import * as tus from 'tus-js-client';
+import { getUploadManager } from '../panelUploadManager.js';
 
 export default {
   props: {
@@ -139,8 +170,8 @@ export default {
   data() {
     return {
       isDragging: false,
+      // Plain snapshots from the upload manager, which owns the queue and outlives this section
       uploads: [],
-      uploadIdCounter: 0,
       // Data loaded from section API
       parentType: 'page',
       parentId: null,
@@ -151,6 +182,11 @@ export default {
   },
 
   computed: {
+    // Which of the manager's uploads belong to this section
+    scope() {
+      return `${this.parent}:${this.name}`;
+    },
+
     isUploading() {
       return this.uploads.some(u =>
         u.status === 'uploading' ||
@@ -161,7 +197,14 @@ export default {
   },
 
   created() {
+    this.manager = getUploadManager();
+    this.unsubscribe = this.manager.subscribe(() => this.sync());
+    this.sync();
     this.load();
+  },
+
+  beforeDestroy() {
+    this.unsubscribe();
   },
 
   methods: {
@@ -175,6 +218,10 @@ export default {
       } catch (error) {
         console.error('Failed to load section data:', error);
       }
+    },
+
+    sync() {
+      this.uploads = this.manager.list(this.scope);
     },
 
     openFilePicker() {
@@ -193,178 +240,39 @@ export default {
 
     onDrop(event) {
       this.isDragging = false;
-      const files = Array.from(event.dataTransfer.files);
-      this.queueFiles(files);
+      this.queueFiles(Array.from(event.dataTransfer.files));
     },
 
     onFileSelect(event) {
-      const files = Array.from(event.target.files);
-      this.queueFiles(files);
+      this.queueFiles(Array.from(event.target.files));
       // Reset input so same file can be selected again
       event.target.value = '';
     },
 
     queueFiles(files) {
-      const videoFiles = files.filter(file => file.type.startsWith('video/'));
+      const queued = this.manager.add(files, {
+        scope: this.scope,
+        apiEndpoint: this.apiEndpoint,
+        parentType: this.parentType,
+        parentId: this.parentId,
+        collection: this.collectionOption
+      });
 
-      if (videoFiles.length === 0) {
+      if (queued === 0) {
         this.$panel.notification.error('Please select video files only');
-        return;
-      }
-
-      for (const file of videoFiles) {
-        const upload = {
-          id: ++this.uploadIdCounter,
-          file: file,
-          filename: file.name,
-          size: file.size,
-          uploaded: 0,
-          progress: 0,
-          status: 'pending',
-          error: null,
-          tusUpload: null,
-          videoId: null,
-          collectionId: null
-        };
-        this.uploads.push(upload);
-      }
-
-      this.processQueue();
-    },
-
-    async processQueue() {
-      const pending = this.uploads.find(u => u.status === 'pending');
-      if (!pending) return;
-
-      // Check if already uploading (process one at a time)
-      if (this.uploads.some(u => u.status === 'uploading' || u.status === 'initializing')) {
-        return;
-      }
-
-      await this.startUpload(pending);
-    },
-
-    async startUpload(upload) {
-      upload.status = 'initializing';
-
-      try {
-        // Step 1: Initialize upload on server - creates video on Bunny
-        const initResponse = await this.$api.post(this.apiEndpoint + '/init-upload', {
-          filename: upload.filename,
-          parentType: this.parentType,
-          parentId: this.parentId,
-          collection: this.collectionOption
-        });
-
-        if (!initResponse.videoId || !initResponse.tusCredentials) {
-          throw new Error('Invalid init response');
-        }
-
-        upload.videoId = initResponse.videoId;
-        upload.collectionId = initResponse.collectionId;
-
-        const { signature, expiration, libraryId, videoId, endpoint } = initResponse.tusCredentials;
-
-        // Step 2: Start TUS upload directly to Bunny
-        upload.status = 'uploading';
-
-        const tusUpload = new tus.Upload(upload.file, {
-          endpoint: endpoint,
-          retryDelays: [0, 3000, 5000, 10000, 20000],
-          chunkSize: 5 * 1024 * 1024, // 5MB chunks
-          metadata: {
-            filetype: upload.file.type,
-            title: upload.filename
-          },
-          headers: {
-            AuthorizationSignature: signature,
-            AuthorizationExpire: String(expiration),
-            VideoId: videoId,
-            LibraryId: String(libraryId)
-          },
-          onError: (error) => {
-            console.error('TUS upload error:', error);
-            upload.status = 'error';
-            upload.error = error.message || 'Upload failed';
-            this.processQueue();
-          },
-          onProgress: (bytesUploaded, bytesTotal) => {
-            upload.uploaded = bytesUploaded;
-            upload.progress = (bytesUploaded / bytesTotal) * 100;
-          },
-          onSuccess: async () => {
-            await this.finalizeUpload(upload);
-          }
-        });
-
-        upload.tusUpload = tusUpload;
-
-        // Start upload directly (no resume for now to simplify debugging)
-        tusUpload.start();
-
-      } catch (error) {
-        console.error('Upload init error:', error);
-        upload.status = 'error';
-        upload.error = error.message || 'Failed to initialize upload';
-        this.processQueue();
       }
     },
 
-    async finalizeUpload(upload) {
-      upload.status = 'finalizing';
-
-      try {
-        // Step 3: Create Kirby file record
-        await this.$api.post(this.apiEndpoint + '/finalize-upload', {
-          videoId: upload.videoId,
-          collectionId: upload.collectionId,
-          filename: upload.filename,
-          parentType: this.parentType,
-          parentId: this.parentId
-        });
-
-        upload.status = 'complete';
-
-        // Refresh the parent view to show new file
-        this.$panel.notification.success(`${upload.filename} uploaded successfully. Video is now processing on Bunny.`);
-
-        // Remove completed upload after a delay, then reload
-        setTimeout(() => {
-          this.uploads = this.uploads.filter(u => u.id !== upload.id);
-          this.$reload();
-        }, 2000);
-
-      } catch (error) {
-        console.error('Finalize error:', error);
-        upload.status = 'error';
-        upload.error = error.message || 'Failed to create file record';
-      }
-
-      this.processQueue();
+    cancel(id) {
+      this.manager.cancel(id);
     },
 
-    async cancelUpload(upload) {
-      // Abort the TUS upload
-      if (upload.tusUpload) {
-        upload.tusUpload.abort();
-      }
+    retry(id) {
+      this.manager.retry(id);
+    },
 
-      // Delete the video from Bunny if we have credentials
-      if (upload.videoId) {
-        try {
-          await this.$api.post(this.apiEndpoint + '/cancel-upload', {
-            videoId: upload.videoId,
-            collectionId: upload.collectionId
-          });
-        } catch (e) {
-          // Don't block UI on cleanup failure
-          console.error('Failed to clean up cancelled upload:', e);
-        }
-      }
-
-      upload.status = 'error';
-      upload.error = 'Cancelled';
-      this.processQueue();
+    dismiss(id) {
+      this.manager.dismiss(id);
     },
 
     formatSize(bytes) {
@@ -373,12 +281,6 @@ export default {
       const sizes = ['B', 'KB', 'MB', 'GB'];
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-    },
-
-    clearCompleted() {
-      this.uploads = this.uploads.filter(u =>
-        u.status !== 'complete' && u.status !== 'error'
-      );
     }
   }
 };
@@ -470,7 +372,7 @@ export default {
   justify-content: space-between;
   align-items: center;
   margin-bottom: var(--spacing-2);
-  padding-right: var(--spacing-6);
+  padding-right: var(--spacing-12);
 }
 
 .k-bunny-upload-item-name {
@@ -530,11 +432,16 @@ export default {
   color: var(--color-negative);
 }
 
-/* Cancel button */
-.k-bunny-upload-cancel {
+/* Cancel, retry and dismiss buttons */
+.k-bunny-upload-actions {
   position: absolute;
   top: var(--spacing-3);
   right: var(--spacing-3);
+  display: flex;
+  gap: var(--spacing-1);
+}
+
+.k-bunny-upload-action {
   width: 1.25rem;
   height: 1.25rem;
   padding: 0;
@@ -548,11 +455,15 @@ export default {
   color: var(--color-gray-500);
 }
 
-.k-bunny-upload-cancel:hover {
+.k-bunny-upload-action:hover {
+  color: var(--color-gray-900);
+}
+
+.k-bunny-upload-action.is-negative:hover {
   color: var(--color-negative);
 }
 
-.k-bunny-upload-cancel svg {
+.k-bunny-upload-action svg {
   width: 1rem;
   height: 1rem;
 }
