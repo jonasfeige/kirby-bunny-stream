@@ -22,7 +22,10 @@ const ctx = {
   collection: null
 };
 
-let m, posts, tusUploads, notes, scheduled, state, listeners, failing, held, answers;
+let m, posts, tusUploads, notes, scheduled, state, listeners, failing, held, answers, storage, locks;
+
+const STORAGE_KEY = 'jonasfeige.kirby-bunny-stream.uploads';
+const stored = () => JSON.parse(storage.data.get(STORAGE_KEY) || '[]');
 
 const video = (name, size = 100) => ({ name, size, type: 'video/mp4' });
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -47,13 +50,37 @@ beforeEach(() => {
   tusUploads = [];
   notes = [];
   scheduled = [];
-  state = { path: 'pages/work+x', reloads: 0 };
+  state = { path: 'pages/work+x', reloads: 0, now: 100 };
   listeners = { beforeunload: [] };
   failing = new Set();
   held = new Map();
   answers = new Map();
+  storage = {
+    data: new Map(),
+    broken: false,
+    getItem(key) { return this.data.has(key) ? this.data.get(key) : null; },
+    setItem(key, value) {
+      if (this.broken) throw new Error('storage is full');
+      this.data.set(key, value);
+    },
+    removeItem(key) { this.data.delete(key); }
+  };
+  // mine: held by the manager under test. foreign: held by another browser tab.
+  locks = { mine: new Set(), foreign: new Set() };
 
-  m = createUploadManager({
+  m = build();
+});
+
+// A fresh manager on the same browser storage, as after closing and reopening the tab
+function reopen() {
+  locks.mine.clear();
+  m = build();
+  return m;
+}
+
+function build() {
+
+  return createUploadManager({
     api: {
       post: async (path, data) => {
         posts.push([path, data]);
@@ -83,7 +110,11 @@ beforeEach(() => {
         aborted: 0,
         url: null,
         // Like tus-js-client: the upload URL exists once the upload was created on the server
-        start() { this.started++; this.url = this.options.uploadUrl || 'https://tus.example/files/' + tusUploads.indexOf(this); },
+        start() {
+          this.started++;
+          this.url = this.options.uploadUrl || 'https://tus.example/files/' + tusUploads.indexOf(this);
+          if (this.options.onUploadUrlAvailable) this.options.onUploadUrlAvailable();
+        },
         abort() { this.aborted++; }
       };
       tusUploads.push(upload);
@@ -103,9 +134,15 @@ beforeEach(() => {
         listeners[type] = listeners[type].filter(l => l !== fn);
       }
     },
-    schedule: (fn, ms) => { scheduled.push([fn, ms]); }
+    schedule: (fn, ms) => { scheduled.push([fn, ms]); },
+    storage,
+    locks: {
+      hold: name => { locks.mine.add(name); return () => locks.mine.delete(name); },
+      held: async () => [...locks.mine, ...locks.foreign]
+    },
+    now: () => state.now
   });
-});
+}
 
 test('add queues only video files and reports the count', async () => {
   const n = m.add([video('a.mp4'), { name: 'x.pdf', size: 1, type: 'application/pdf' }], ctx);
@@ -160,7 +197,7 @@ test('list returns only the requested scope, and snapshots hold no native object
   m.add([video('b.mp4')], { ...ctx, scope: 's2' });
   assert.deepEqual(m.list('s2').map(u => u.filename), ['b.mp4']);
   assert.deepEqual(Object.keys(m.list('s1')[0]).sort(),
-    ['error', 'filename', 'id', 'progress', 'size', 'stage', 'status', 'uploaded']);
+    ['error', 'expired', 'filename', 'id', 'progress', 'size', 'stage', 'status', 'uploaded']);
 });
 
 test('unsubscribe stops notifications', () => {
@@ -349,4 +386,145 @@ test('cancel before the init request went out sends nothing at all', async () =>
   await m.cancel(m.list('s1')[0].id); await tick();
   assert.deepEqual(posts, []);
   assert.equal(tusUploads.length, 0);
+});
+
+// --- Unfinished uploads survive closing the browser tab ---
+
+// Starts a.mp4 (100 bytes), lets 50 bytes through, then "closes the tab"
+async function interrupt() {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onChunkComplete(50, 50, 100);
+  reopen();
+  await m.restore();
+}
+
+test('a running upload is remembered in browser storage', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onChunkComplete(50, 50, 100);
+  assert.deepEqual(stored(), [{
+    videoId: 'v1',
+    collectionId: 'c1',
+    filename: 'a.mp4',
+    size: 100,
+    uploaded: 50,
+    uploadUrl: 'https://tus.example/files/0',
+    transferred: false,
+    credentials: INIT_RESPONSE.tusCredentials,
+    context: ctx
+  }]);
+});
+
+test('a finished upload is forgotten', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  assert.deepEqual(stored(), []);
+});
+
+test('a cancelled upload is forgotten', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  await m.cancel(m.list('s1')[0].id);
+  assert.deepEqual(stored(), []);
+});
+
+test('after reopening, restore lists the upload as interrupted with its progress', async () => {
+  await interrupt();
+  const [a] = m.list('s1');
+  assert.deepEqual([a.filename, a.status, a.uploaded, a.progress, a.expired], ['a.mp4', 'interrupted', 50, 50, false]);
+  assert.equal(m.hasActive(), false);
+});
+
+test('adding the same file again continues the interrupted upload without a new init', async () => {
+  await interrupt();
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.equal(m.list('s1').length, 1);
+  assert.equal(m.list('s1')[0].status, 'uploading');
+  assert.equal(posts.filter(p => p[0].endsWith('init-upload')).length, 1);
+  const o = tusUploads[1].options;
+  assert.equal(o.uploadUrl, 'https://tus.example/files/0');
+  assert.deepEqual(o.headers, { AuthorizationSignature: 's', AuthorizationExpire: '123', VideoId: 'v1', LibraryId: '9' });
+  await o.onSuccess(); await tick();
+  assert.deepEqual(posts.at(-1), ['bunny-stream/finalize-upload',
+    { videoId: 'v1', collectionId: 'c1', filename: 'a.mp4', parentType: 'page', parentId: 'work/x' }]);
+  assert.deepEqual(stored(), []);
+});
+
+test('a file with the same name but another size is a new upload', async () => {
+  await interrupt();
+  m.add([video('a.mp4', 999)], ctx); await tick();
+  assert.deepEqual(m.list('s1').map(u => u.status), ['interrupted', 'uploading']);
+});
+
+test('the same file in another field does not continue the upload', async () => {
+  await interrupt();
+  m.add([video('a.mp4')], { ...ctx, scope: 's2' }); await tick();
+  assert.equal(m.list('s1')[0].status, 'interrupted');
+  assert.equal(m.list('s2').length, 1);
+});
+
+test('an interrupted upload past its signature expiry is marked expired and not continued', async () => {
+  await interrupt();
+  state.now = 123;
+  assert.equal(m.list('s1')[0].expired, true);
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.deepEqual(m.list('s1').map(u => u.status), ['interrupted', 'uploading']);
+});
+
+test('dismissing an interrupted upload deletes the video on Bunny and forgets it', async () => {
+  await interrupt();
+  await m.dismiss(m.list('s1')[0].id);
+  assert.deepEqual(posts.at(-1), ['bunny-stream/cancel-upload', { videoId: 'v1', collectionId: 'c1' }]);
+  assert.deepEqual(m.list('s1'), []);
+  assert.deepEqual(stored(), []);
+});
+
+test('an upload that is still running in another tab is not restored', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  locks.foreign = new Set(locks.mine);      // the first tab stays open
+  reopen();
+  await m.restore();
+  assert.deepEqual(m.list('s1'), []);
+});
+
+test('restore does not duplicate uploads this tab already has', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  await m.restore();
+  await m.restore();
+  assert.equal(m.list('s1').length, 1);
+  assert.equal(m.list('s1')[0].status, 'uploading');
+});
+
+test('restoring twice lists an interrupted upload once', async () => {
+  await interrupt();
+  await m.restore();
+  assert.equal(m.list('s1').length, 1);
+});
+
+test('an upload interrupted after the transfer only needs the file record, not the file', async () => {
+  failNext('finalize-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  assert.equal(stored()[0].transferred, true);
+  reopen(); await m.restore();
+  const [a] = m.list('s1');
+  assert.deepEqual([a.status, a.stage], ['error', 'finalize']);
+  m.retry(a.id); await tick();
+  assert.equal(m.list('s1')[0].status, 'complete');
+  assert.equal(tusUploads.length, 1);
+  assert.deepEqual(stored(), []);
+});
+
+test('uploading works when browser storage is unusable', async () => {
+  storage.broken = true;
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onChunkComplete(50, 50, 100);
+  assert.equal(m.list('s1')[0].status, 'uploading');
+});
+
+test('garbage in browser storage is ignored', async () => {
+  storage.data.set(STORAGE_KEY, '{not json');
+  await m.restore();
+  assert.deepEqual(m.list('s1'), []);
+  storage.data.set(STORAGE_KEY, JSON.stringify([{ nonsense: true }, null, 7]));
+  await m.restore();
+  assert.deepEqual(m.list('s1'), []);
 });

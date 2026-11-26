@@ -15,7 +15,15 @@
  *   view.reload()
  *   win.addEventListener / win.removeEventListener
  *   schedule(fn, ms)                 setTimeout
+ *   storage.getItem / setItem / removeItem   localStorage: unfinished uploads, so that they
+ *                                    can be continued after the browser tab was closed
+ *   locks.hold(name)                 marks an upload as alive in this tab; returns release()
+ *   locks.held()                     Promise of the names held by any tab
+ *   now()                            unix time in seconds
  */
+const STORAGE_KEY = 'jonasfeige.kirby-bunny-stream.uploads';
+const lockName = videoId => 'bunny-stream-upload:' + videoId;
+
 export function createUploadManager(deps) {
   const items = [];
   const subscribers = new Set();
@@ -49,6 +57,84 @@ export function createUploadManager(deps) {
     subscribers.forEach(fn => fn());
   }
 
+  // The TUS signature has run out: the upload can no longer be continued
+  const isExpired = item => Boolean(item.credentials) && deps.now() >= item.credentials.expiration;
+
+  // --- Unfinished uploads in browser storage. Storage may be full, disabled or hold
+  // anything, and must never break an upload. ---
+
+  function readRecords() {
+    try {
+      const records = JSON.parse(deps.storage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(records)
+        ? records.filter(r => r && typeof r.videoId === 'string' && typeof r.filename === 'string' && r.context && r.credentials)
+        : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function writeRecords(records) {
+    try {
+      if (records.length > 0) {
+        deps.storage.setItem(STORAGE_KEY, JSON.stringify(records));
+      } else {
+        deps.storage.removeItem(STORAGE_KEY);
+      }
+    } catch (error) {
+      // Without the record the upload cannot be continued after a closed tab; it still runs
+    }
+  }
+
+  function remember(item) {
+    const records = readRecords().filter(r => r.videoId !== item.videoId);
+    records.push({
+      videoId: item.videoId,
+      collectionId: item.collectionId,
+      filename: item.filename,
+      size: item.size,
+      // Bytes Bunny has confirmed, not bytes sent
+      uploaded: item.accepted,
+      uploadUrl: item.uploadUrl,
+      // The whole file is on Bunny, only the Kirby file record is missing
+      transferred: item.transferred,
+      credentials: item.credentials,
+      context: item.context
+    });
+    writeRecords(records);
+  }
+
+  function forget(item) {
+    if (item.videoId) {
+      writeRecords(readRecords().filter(r => r.videoId !== item.videoId));
+    }
+  }
+
+  function createItem(values) {
+    return Object.assign({
+      id: ++nextId,
+      file: null,
+      filename: '',
+      size: 0,
+      uploaded: 0,
+      accepted: 0,
+      progress: 0,
+      status: 'pending',
+      stage: null,
+      error: null,
+      tus: null,
+      tusOptions: null,
+      credentials: null,
+      uploadUrl: null,
+      transferred: false,
+      videoId: null,
+      collectionId: null,
+      context: null,
+      viewPath: null,
+      release: null
+    }, values);
+  }
+
   function find(id) {
     return items.find(item => item.id === id);
   }
@@ -57,6 +143,10 @@ export function createUploadManager(deps) {
     const index = items.indexOf(item);
     if (index !== -1) {
       items.splice(index, 1);
+    }
+    if (item.release) {
+      item.release();
+      item.release = null;
     }
   }
 
@@ -99,9 +189,12 @@ export function createUploadManager(deps) {
       return;
     }
 
-    // An item that already has its tus upload is a retry: continue it, don't start over
+    // An item that already has its tus upload is a retry, one that only has credentials was
+    // interrupted by a closed tab: continue either, don't start over
     if (next.tus) {
-      transfer(next, next.tus.url);
+      transfer(next, next.tus.url || next.uploadUrl);
+    } else if (next.credentials) {
+      upload(next);
     } else {
       initialize(next);
     }
@@ -142,8 +235,11 @@ export function createUploadManager(deps) {
 
       item.videoId = response.videoId;
       item.collectionId = response.collectionId;
+      item.credentials = response.tusCredentials;
+      item.release = deps.locks.hold(lockName(item.videoId));
+      remember(item);
 
-      upload(item, response.tusCredentials);
+      upload(item);
     } catch (error) {
       if (item.cancelled) {
         return;
@@ -154,7 +250,9 @@ export function createUploadManager(deps) {
   }
 
   // Step 2: upload the file from the browser directly to Bunny
-  function upload(item, credentials) {
+  function upload(item) {
+    const credentials = item.credentials;
+
     item.tusOptions = {
       endpoint: credentials.endpoint,
       // Keeps trying for about four minutes before the item fails
@@ -189,15 +287,25 @@ export function createUploadManager(deps) {
         item.progress = (bytesUploaded / bytesTotal) * 100;
         changed();
       },
+      onUploadUrlAvailable: () => {
+        item.uploadUrl = item.tus.url;
+        remember(item);
+      },
+      onChunkComplete: (chunkSize, bytesAccepted) => {
+        item.accepted = bytesAccepted;
+        remember(item);
+      },
       onSuccess: () => {
         if (item.cancelled) {
           return;
         }
+        item.transferred = true;
+        remember(item);
         return finalize(item);
       }
     };
 
-    transfer(item, null);
+    transfer(item, item.uploadUrl);
   }
 
   // Starts the tus upload. With the URL of an earlier attempt it continues that upload from
@@ -232,6 +340,7 @@ export function createUploadManager(deps) {
       });
 
       item.status = 'complete';
+      forget(item);
       changed();
 
       deps.notify.success(`${item.filename} uploaded successfully. Video is now processing on Bunny.`);
@@ -261,23 +370,30 @@ export function createUploadManager(deps) {
       const videos = Array.from(files).filter(file => file.type.startsWith('video/'));
 
       for (const file of videos) {
-        items.push({
-          id: ++nextId,
+        // The same file as an upload interrupted by a closed tab: continue that one
+        const interrupted = items.find(item =>
+          item.status === 'interrupted' &&
+          item.context.scope === context.scope &&
+          item.filename === file.name &&
+          item.size === file.size &&
+          !isExpired(item)
+        );
+
+        if (interrupted) {
+          interrupted.file = file;
+          interrupted.context = context;
+          interrupted.viewPath = deps.view.path();
+          interrupted.status = 'pending';
+          continue;
+        }
+
+        items.push(createItem({
           file,
           filename: file.name,
           size: file.size,
-          uploaded: 0,
-          progress: 0,
-          status: 'pending',
-          stage: null,
-          error: null,
-          tus: null,
-          tusOptions: null,
-          videoId: null,
-          collectionId: null,
           context,
           viewPath: deps.view.path()
-        });
+        }));
       }
 
       if (videos.length > 0) {
@@ -303,8 +419,61 @@ export function createUploadManager(deps) {
           progress: item.progress,
           status: item.status,
           error: item.error,
-          stage: item.stage
+          stage: item.stage,
+          expired: item.status === 'interrupted' && isExpired(item)
         }));
+    },
+
+    /**
+     * Lists the uploads a closed tab or reload left unfinished, from browser storage, as
+     * 'interrupted': add the same file again to continue, or dismiss. Uploads that are
+     * running in another tab are left alone. Safe to call on every mount.
+     */
+    async restore() {
+      const records = readRecords();
+      if (records.length === 0) {
+        return;
+      }
+
+      let held = [];
+      try {
+        held = await deps.locks.held();
+      } catch (error) {
+        // Cannot tell: treat every stored upload as unfinished
+      }
+
+      let restored = false;
+      for (const record of records) {
+        if (items.some(item => item.videoId === record.videoId) || held.includes(lockName(record.videoId))) {
+          continue;
+        }
+
+        const uploaded = Number(record.uploaded) || 0;
+        const size = Number(record.size) || 0;
+
+        items.push(createItem({
+          filename: record.filename,
+          size,
+          uploaded,
+          accepted: uploaded,
+          progress: size > 0 ? (uploaded / size) * 100 : 0,
+          status: record.transferred ? 'error' : 'interrupted',
+          stage: record.transferred ? 'finalize' : null,
+          error: record.transferred ? 'Interrupted before the file was created' : null,
+          credentials: record.credentials,
+          uploadUrl: record.uploadUrl || null,
+          transferred: Boolean(record.transferred),
+          videoId: record.videoId,
+          collectionId: record.collectionId || null,
+          context: record.context,
+          release: deps.locks.hold(lockName(record.videoId))
+        }));
+        restored = true;
+      }
+
+      if (restored) {
+        changed();
+      }
     },
 
     /** Calls fn() after every change; returns the function that unsubscribes. */
@@ -329,6 +498,7 @@ export function createUploadManager(deps) {
         item.tus.abort();
       }
 
+      forget(item);
       remove(item);
       changed();
       processQueue();
@@ -348,6 +518,11 @@ export function createUploadManager(deps) {
         return;
       }
 
+      // An upload restored after a closed tab was not started from any view yet
+      if (item.viewPath === null) {
+        item.viewPath = deps.view.path();
+      }
+
       if (item.stage === 'finalize') {
         finalize(item);
         return;
@@ -361,16 +536,17 @@ export function createUploadManager(deps) {
     },
 
     /**
-     * Removes a failed upload and deletes its video record on Bunny. Not after a failed
+     * Removes a failed or interrupted upload and deletes its video record on Bunny. Not after a failed
      * finalize: the video is fully uploaded then, and the Kirby file may exist although
      * the request failed, so the video stays.
      */
     async dismiss(id) {
       const item = find(id);
-      if (!item || item.status !== 'error') {
+      if (!item || (item.status !== 'error' && item.status !== 'interrupted')) {
         return;
       }
 
+      forget(item);
       remove(item);
       changed();
 

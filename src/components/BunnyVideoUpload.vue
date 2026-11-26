@@ -75,6 +75,14 @@
           <div v-else-if="upload.status === 'initializing'" class="k-bunny-upload-status">
             Initializing...
           </div>
+          <div v-else-if="upload.status === 'interrupted'" class="k-bunny-upload-status">
+            <template v-if="upload.expired">
+              Interrupted. Too old to continue: dismiss it, then upload the file again.
+            </template>
+            <template v-else>
+              Interrupted at {{ upload.progress.toFixed(0) }}%. Add the same file again to continue.
+            </template>
+          </div>
           <div v-else-if="upload.status === 'finalizing'" class="k-bunny-upload-status">
             Finalizing...
           </div>
@@ -112,8 +120,22 @@
           </div>
 
           <!-- Retry or dismiss a failed upload -->
-          <div v-else-if="upload.status === 'error'" class="k-bunny-upload-actions">
+          <div v-else-if="upload.status === 'error' || upload.status === 'interrupted'" class="k-bunny-upload-actions">
             <button
+              v-if="upload.status === 'interrupted' && !upload.expired"
+              type="button"
+              class="k-bunny-upload-action"
+              title="Choose the same file again to continue"
+              @click.stop="$refs.fileInput.click()"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </button>
+            <button
+              v-if="upload.status === 'error'"
               type="button"
               class="k-bunny-upload-action"
               title="Retry upload"
@@ -207,6 +229,8 @@ export default {
     this.manager = getUploadManager();
     this.unsubscribe = this.manager.subscribe(() => this.sync());
     this.sync();
+    // Uploads a closed browser tab left unfinished; they show up through sync()
+    this.manager.restore();
   },
 
   beforeUnmount() {

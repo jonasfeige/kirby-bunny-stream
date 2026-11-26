@@ -10,6 +10,38 @@ import { createUploadManager } from './uploadManager.js';
  */
 let manager = null;
 
+// localStorage can be disabled; the manager copes with a storage that throws
+const storage = {
+  getItem: key => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+  removeItem: key => window.localStorage.removeItem(key)
+};
+
+// Web Locks tell an upload that is running in another tab from one a closed tab left
+// behind: the browser releases a tab's locks when the tab goes away. Only available in a
+// secure context (https or localhost); without it every stored upload counts as left behind.
+const locks = {
+  hold(name) {
+    if (!navigator.locks) {
+      return () => {};
+    }
+
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    navigator.locks.request(name, () => released).catch(() => {});
+    return release;
+  },
+
+  async held() {
+    if (!navigator.locks) {
+      return [];
+    }
+
+    const state = await navigator.locks.query();
+    return state.held.map(lock => lock.name);
+  }
+};
+
 export function getUploadManager() {
   if (manager === null) {
     const panel = window.panel;
@@ -28,7 +60,10 @@ export function getUploadManager() {
         reload: () => panel.view.reload()
       },
       win: window,
-      schedule: (fn, ms) => setTimeout(fn, ms)
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      storage,
+      locks,
+      now: () => Date.now() / 1000
     });
   }
 

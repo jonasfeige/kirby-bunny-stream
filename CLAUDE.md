@@ -60,6 +60,12 @@ subscribes and renders plain snapshots of its own scope (`parentType:parentId:fi
 native `File` and tus objects never enter Vue state. `uploadManager.js`, `panelUploadManager.js`
 and `tests/js/` are identical on `main` and `2.x`: change them on both branches.
 
+Unfinished uploads are also kept in `localStorage` (`jonasfeige.kirby-bunny-stream.uploads`:
+video ID, TUS upload URL, credentials, context). After a closed tab, `manager.restore()` lists
+them as `interrupted`; adding the same file (name and size) continues the upload without a new
+init, within the six-hour signature lifetime. A Web Lock per video (`bunny-stream-upload:<id>`)
+keeps a second tab from treating a running upload as interrupted.
+
 ### Local development with a symlinked checkout
 
 `composer install` puts a Kirby core into `kirby/` for the tests, and `index.php` loads this

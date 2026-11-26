@@ -202,13 +202,15 @@ Both upload methods produce identical results – use whichever suits your needs
 
 #### Interrupted uploads
 
-A direct upload keeps running when you leave the page or switch tabs in the Panel; the field shows it again when you come back. Reloading or closing the browser tab aborts it, so the browser asks for confirmation first.
+A direct upload keeps running when you leave the page or switch tabs in the Panel; the field shows it again when you come back.
+
+Reloading or closing the browser tab stops the upload, so the browser asks for confirmation first. When you come back, the field lists it as interrupted with the progress it had. Add the same file again (drop it, or use the upload button on the item) and it continues from where it stopped; or dismiss it, which deletes the unfinished video on Bunny. This works in the same browser, for six hours after the upload was started. After that it can only be dismissed.
 
 After a dropped connection the upload retries on its own for about four minutes. If it still fails, you get a notification and the item stays in the list with two buttons: **Retry** continues from the last uploaded byte, **Dismiss** removes it and deletes the unfinished video on Bunny. Retry works for six hours after the upload was started.
 
 If only the last step fails (the video is on Bunny, but the Kirby file could not be created), Retry repeats just that step. Dismiss then leaves the video on Bunny.
 
-If the browser tab is closed while an upload is failed or running, the unfinished video stays in your Bunny library and blocks that filename ("A video named … already exists in this collection"). Delete it in the Bunny dashboard, then upload again.
+If an unfinished upload is lost for good (browser data cleared, or a different browser), its video stays in your Bunny library and blocks that filename ("A video named … already exists in this collection"). Delete it in the Bunny dashboard, then upload again.
 
 ### Stored thumbnails
 

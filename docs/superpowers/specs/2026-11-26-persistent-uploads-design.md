@@ -72,10 +72,26 @@ Picked by Jonas on 2026-11-26: A plus a.
   connection.
 - Every failure shows an error notification, since the field may not be on screen.
 
+## Added on 2026-11-26: continue after a closed tab
+
+Jonas asked for the deferred option b after testing, with local storage as the store (the
+changes system and a server-side record were considered and set aside for 2.1.0).
+
+- The manager keeps a record per unfinished upload in `localStorage`: video ID, collection ID,
+  filename, size, confirmed bytes, TUS upload URL, credentials, context. Written after init, on
+  every confirmed chunk and when the transfer is complete; removed on finalize, cancel, dismiss.
+- `restore()` (called when the field mounts) lists stored uploads as `interrupted`. Adding a
+  file with the same name and size in the same field continues it without a new init; Dismiss
+  deletes the video on Bunny. Past the signature expiry (six hours) only Dismiss is offered.
+- An upload whose transfer had finished is restored as a failed finalize: Retry needs no file.
+- A Web Lock per video marks uploads that are alive in some tab, so a second tab does not
+  restore them. Without the Locks API (no secure context) there is no such protection.
+- Same browser only. No PHP changes.
+
 ## Known limit
 
-Closing the tab on a failed upload despite the warning leaves an orphan on Bunny that blocks that
-filename. The duplicate check stays as it is (see anti-goals); the changelog and README say how to
+An unfinished upload whose browser record is lost (cleared data, other browser) leaves an orphan
+on Bunny that blocks that filename. The duplicate check stays as it is (see anti-goals); the changelog and README say how to
 clear it.
 
 ## Left to the builder
