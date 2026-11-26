@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Direct uploads stay visible: leaving the page or switching tabs no longer hides a running upload, the field shows it again when you come back.
+- Failed direct uploads can be retried (continues from the last uploaded byte) or dismissed (deletes the video on Bunny). The automatic retry window after a dropped connection is about four minutes instead of 40 seconds.
+- The browser asks for confirmation before a reload or close would abort running uploads.
+
+### Fixed
+- A failed direct upload no longer leaves a video behind on Bunny that blocks the filename: dismissing or cancelling it deletes the video.
+- A direct upload that finishes while another view is open no longer reloads that view.
+
 ### Changed
 - **Requires Kirby 6 and PHP 8.3+** (**breaking**). Kirby 5 sites stay on 2.x.
 - The direct upload is a field instead of a section (**breaking**): Kirby 6 no longer supports custom sections. Move `type: bunny-video-upload` from `sections:` to `fields:` in your blueprints; the type name and the `label`, `help`, `accept` and `collection` options are unchanged.

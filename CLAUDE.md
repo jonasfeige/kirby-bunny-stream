@@ -11,6 +11,7 @@ npm run build  # Production build (index.js, index.css)
 
 # Tests
 composer install && vendor/bin/phpunit
+npm test       # upload manager (node --test)
 
 # Debug with Ray
 ray($message)->label('bunny-stream');
@@ -49,8 +50,15 @@ Packagist will detect the new tag within a few minutes. No manual action needed.
 Kirby 6 removed custom sections (`sections` extension, `/sections/` API routes). The direct
 upload is `BunnyVideoUploadField`, a `Kirby\Form\Field\DisplayField` registered under `fields`.
 Blueprint options are `#[Prop]` properties; `props()` adds `parentType`, `parentId` and
-`apiEndpoint`, so the Vue component needs no load request. In the Vue component, native objects
-kept in reactive state (the `File`, the tus upload) must be wrapped in `markRaw()`.
+`apiEndpoint`, so the Vue component needs no load request.
+
+### Upload state lives outside the component
+
+The queue, the tus uploads and all requests live in `src/uploadManager.js`, one instance per
+Panel session (`getUploadManager()`), so uploads survive navigation. The Vue component only
+subscribes and renders plain snapshots of its own scope (`parentType:parentId:fieldName`); the
+native `File` and tus objects never enter Vue state. `uploadManager.js`, `panelUploadManager.js`
+and `tests/js/` are identical on `main` and `2.x`: change them on both branches.
 
 ### Local development with a symlinked checkout
 
@@ -96,7 +104,9 @@ src/
   VideoUploader.php           # Upload logic, collection resolution
   components/
     BunnyVideoPreview.vue     # Vue component for Panel preview
-    BunnyVideoUpload.vue      # Vue component for the direct TUS upload field
+    BunnyVideoUpload.vue      # Vue component for the direct TUS upload field (view only)
+  uploadManager.js            # Direct upload queue: init, tus, finalize, retry, cancel (no Vue, no globals)
+  panelUploadManager.js       # The shared manager instance, wired to window.panel and tus-js-client
   index.js                    # Vue component registration
 blueprints/
   files/
@@ -126,8 +136,10 @@ For large files that exceed PHP upload limits, use the `bunny-video-upload` fiel
    - Creates video record on Bunny
    - Returns TUS credentials (signature, expiration, videoId)
 3. Browser uploads directly to Bunny via TUS protocol (`tus-js-client`)
-   - Resumable, chunked uploads (5MB chunks)
-   - Progress tracking in UI
+   - Chunked uploads (5MB chunks), retried automatically for about four minutes
+   - A failed upload stays in the list: Retry continues from the last byte, Dismiss deletes
+     the video on Bunny (`cancel-upload`)
+   - Progress tracking in UI, also after leaving and returning to the page (see above)
 4. On completion, Vue calls `POST /api/bunny-stream/finalize-upload`
    - Creates Kirby file record with placeholder content
    - Writes directly to filesystem (bypasses MIME validation)
