@@ -10,7 +10,7 @@
     <!-- Upload zone -->
     <div
       class="k-bunny-upload-zone"
-      :class="{ 'is-dragging': isDragging, 'is-uploading': isUploading }"
+      :class="{ 'is-dragging': isDragging }"
       @dragover.prevent="onDragOver"
       @dragleave.prevent="onDragLeave"
       @drop.prevent="onDrop"
@@ -136,8 +136,8 @@
           </div>
         </div>
       </div>
-      <!-- Prompt: shown whenever the zone accepts files, also below listed uploads -->
-      <div v-if="!isUploading" class="k-bunny-upload-idle" :class="{ 'has-queue': uploads.length > 0 }">
+      <!-- Prompt: always there, also below listed uploads; more files simply join the queue -->
+      <div class="k-bunny-upload-idle" :class="{ 'has-queue': uploads.length > 0 }">
         <div class="k-bunny-upload-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -205,14 +205,6 @@ export default {
     // Which of the manager's uploads belong to this field
     scope() {
       return `${this.parentType}:${this.parentId}:${this.name}`;
-    },
-
-    isUploading() {
-      return this.uploads.some(u =>
-        u.status === 'uploading' ||
-        u.status === 'initializing' ||
-        u.status === 'finalizing'
-      );
     }
   },
 
@@ -233,12 +225,10 @@ export default {
       this.uploads = this.manager.list(this.scope);
     },
 
-    // The zone takes any new video
+    // The zone takes any new video, also while others are uploading: it joins the queue
     openFilePicker() {
-      if (!this.isUploading) {
-        this.continuing = null;
-        this.$refs.fileInput.click();
-      }
+      this.continuing = null;
+      this.$refs.fileInput.click();
     },
 
     onDragOver() {
@@ -302,7 +292,7 @@ export default {
 
       if (upload.status === 'interrupted' && !upload.expired) {
         this.continueUpload(upload, files);
-      } else if (!this.isUploading) {
+      } else {
         this.queueFiles(files);
       }
     },
@@ -349,7 +339,7 @@ export default {
   cursor: pointer;
 }
 
-.k-bunny-upload-zone:hover:not(.is-uploading) {
+.k-bunny-upload-zone:hover {
   background: var(--color-gray-100);
 }
 
@@ -358,9 +348,6 @@ export default {
   border-color: var(--color-focus);
 }
 
-.k-bunny-upload-zone.is-uploading {
-  cursor: default;
-}
 
 .k-bunny-file-input {
   display: none;
