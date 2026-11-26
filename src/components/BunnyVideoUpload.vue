@@ -43,7 +43,7 @@
       </div>
 
       <!-- Upload queue -->
-      <div v-if="uploads.length > 0" class="k-bunny-upload-queue">
+      <div v-if="uploads.length > 0" class="k-bunny-upload-queue" @click.stop>
         <div
           v-for="upload in uploads"
           :key="upload.id"

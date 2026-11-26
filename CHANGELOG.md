@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The browser asks for confirmation before a reload or close would abort running uploads.
 
 ### Fixed
+- Clicking next to the buttons of a listed upload no longer opens the file picker.
 - A failed direct upload no longer leaves a video behind on Bunny that blocks the filename: dismissing or cancelling it deletes the video.
 - A direct upload that finishes while another view is open no longer reloads that view.
 

@@ -21,6 +21,8 @@ export function createUploadManager(deps) {
   const subscribers = new Set();
   let nextId = 0;
   let guarding = false;
+  // Resolves when every cleanup request sent so far has finished
+  let cleaning = Promise.resolve();
 
   const isActive = item =>
     item.status === 'pending' ||
@@ -68,13 +70,22 @@ export function createUploadManager(deps) {
     deps.notify.error(`Upload of ${item.filename} failed: ${item.error}`);
   }
 
-  // Deletes the video record on Bunny. Never blocks the UI on a failed cleanup.
-  async function cleanUp(apiEndpoint, videoId, collectionId) {
-    try {
-      await deps.api.post(apiEndpoint + '/cancel-upload', { videoId, collectionId });
-    } catch (error) {
-      // The record stays on Bunny and has to be deleted there
-    }
+  // Deletes the video record on Bunny. Never blocks the UI; a failure is announced,
+  // because the record then stays on Bunny and blocks the filename.
+  function cleanUp(item, videoId, collectionId) {
+    const request = cleaning.then(async () => {
+      try {
+        const response = await deps.api.post(item.context.apiEndpoint + '/cancel-upload', { videoId, collectionId });
+        if (response && response.success === false) {
+          throw new Error(response.error);
+        }
+      } catch (error) {
+        deps.notify.error(`The unfinished video ${item.filename} could not be deleted on Bunny. Delete it in the Bunny dashboard before uploading this file again.`);
+      }
+    });
+
+    cleaning = request;
+    return request;
   }
 
   // One upload at a time; a failed item does not block the queue
@@ -90,7 +101,7 @@ export function createUploadManager(deps) {
 
     // An item that already has its tus upload is a retry: continue it, don't start over
     if (next.tus) {
-      resume(next);
+      transfer(next, next.tus.url);
     } else {
       initialize(next);
     }
@@ -104,6 +115,12 @@ export function createUploadManager(deps) {
     changed();
 
     try {
+      // A video that is still being deleted would trip the duplicate check
+      await cleaning;
+      if (item.cancelled) {
+        return;
+      }
+
       const response = await deps.api.post(item.context.apiEndpoint + '/init-upload', {
         filename: item.filename,
         parentType: item.context.parentType,
@@ -114,7 +131,7 @@ export function createUploadManager(deps) {
       // Cancelled while the request was running: the video now exists on Bunny, remove it
       if (item.cancelled) {
         if (response.videoId) {
-          cleanUp(item.context.apiEndpoint, response.videoId, response.collectionId);
+          cleanUp(item, response.videoId, response.collectionId);
         }
         return;
       }
@@ -138,7 +155,7 @@ export function createUploadManager(deps) {
 
   // Step 2: upload the file from the browser directly to Bunny
   function upload(item, credentials) {
-    item.tus = deps.createTusUpload(item.file, {
+    item.tusOptions = {
       endpoint: credentials.endpoint,
       // Keeps trying for about four minutes before the item fails
       retryDelays: [0, 3000, 5000, 10000, 20000, 30000, 60000, 60000, 60000],
@@ -178,13 +195,19 @@ export function createUploadManager(deps) {
         }
         return finalize(item);
       }
-    });
+    };
 
-    resume(item);
+    transfer(item, null);
   }
 
-  // Starts the tus upload, or continues it from the last uploaded byte after a failure
-  function resume(item) {
+  // Starts the tus upload. With the URL of an earlier attempt it continues that upload from
+  // the last uploaded byte; a new tus object each time, so its automatic retries start over.
+  function transfer(item, uploadUrl) {
+    item.tus = deps.createTusUpload(
+      item.file,
+      uploadUrl ? Object.assign({}, item.tusOptions, { uploadUrl }) : item.tusOptions
+    );
+
     item.status = 'uploading';
     item.stage = null;
     item.error = null;
@@ -249,6 +272,7 @@ export function createUploadManager(deps) {
           stage: null,
           error: null,
           tus: null,
+          tusOptions: null,
           videoId: null,
           collectionId: null,
           context,
@@ -310,7 +334,7 @@ export function createUploadManager(deps) {
       processQueue();
 
       if (item.videoId) {
-        await cleanUp(item.context.apiEndpoint, item.videoId, item.collectionId);
+        await cleanUp(item, item.videoId, item.collectionId);
       }
     },
 
@@ -351,7 +375,7 @@ export function createUploadManager(deps) {
       changed();
 
       if (item.videoId && item.stage !== 'finalize') {
-        await cleanUp(item.context.apiEndpoint, item.videoId, item.collectionId);
+        await cleanUp(item, item.videoId, item.collectionId);
       }
     }
   };
