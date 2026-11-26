@@ -1,0 +1,217 @@
+/**
+ * Queue for direct (TUS) uploads to Bunny Stream.
+ *
+ * Lives outside the Panel component so that uploads survive navigation: the upload field
+ * only subscribes and renders. Plain JavaScript without imports or globals; everything it
+ * needs comes in through `deps`, which also makes it testable with `node --test`.
+ *
+ * This file is identical on the main and 2.x branches. Keep it that way.
+ *
+ * deps:
+ *   api.post(path, data)             Promise of the parsed response
+ *   createTusUpload(file, options)   returns { start(), abort() }
+ *   notify.success(message), notify.error(message)
+ *   view.path()                      current Panel view path
+ *   view.reload()
+ *   win.addEventListener / win.removeEventListener
+ *   schedule(fn, ms)                 setTimeout
+ */
+export function createUploadManager(deps) {
+  const items = [];
+  const subscribers = new Set();
+  let nextId = 0;
+
+  function changed() {
+    subscribers.forEach(fn => fn());
+  }
+
+  function remove(item) {
+    const index = items.indexOf(item);
+    if (index !== -1) {
+      items.splice(index, 1);
+    }
+  }
+
+  function fail(item, stage, error, fallback) {
+    item.status = 'error';
+    item.stage = stage;
+    item.error = (error && error.message) || fallback;
+    changed();
+  }
+
+  // One upload at a time; a failed item does not block the queue
+  function processQueue() {
+    if (items.some(i => i.status === 'initializing' || i.status === 'uploading')) {
+      return;
+    }
+
+    const next = items.find(i => i.status === 'pending');
+    if (next) {
+      initialize(next);
+    }
+  }
+
+  // Step 1: create the video on Bunny and get the TUS credentials
+  async function initialize(item) {
+    item.status = 'initializing';
+    item.stage = null;
+    item.error = null;
+    changed();
+
+    try {
+      const response = await deps.api.post(item.context.apiEndpoint + '/init-upload', {
+        filename: item.filename,
+        parentType: item.context.parentType,
+        parentId: item.context.parentId,
+        collection: item.context.collection
+      });
+
+      if (!response.videoId || !response.tusCredentials) {
+        throw new Error('Invalid init response');
+      }
+
+      item.videoId = response.videoId;
+      item.collectionId = response.collectionId;
+
+      upload(item, response.tusCredentials);
+    } catch (error) {
+      fail(item, 'init', error, 'Failed to initialize upload');
+      processQueue();
+    }
+  }
+
+  // Step 2: upload the file from the browser directly to Bunny
+  function upload(item, credentials) {
+    item.tus = deps.createTusUpload(item.file, {
+      endpoint: credentials.endpoint,
+      retryDelays: [0, 3000, 5000, 10000, 20000],
+      chunkSize: 5 * 1024 * 1024,
+      metadata: {
+        filetype: item.file.type,
+        title: item.filename
+      },
+      headers: {
+        AuthorizationSignature: credentials.signature,
+        AuthorizationExpire: String(credentials.expiration),
+        VideoId: credentials.videoId,
+        LibraryId: String(credentials.libraryId)
+      },
+      onError: error => {
+        fail(item, 'upload', error, 'Upload failed');
+        processQueue();
+      },
+      onProgress: (bytesUploaded, bytesTotal) => {
+        item.uploaded = bytesUploaded;
+        item.progress = (bytesUploaded / bytesTotal) * 100;
+        changed();
+      },
+      onSuccess: () => finalize(item)
+    });
+
+    item.status = 'uploading';
+    changed();
+    item.tus.start();
+  }
+
+  // Step 3: create the Kirby file record
+  async function finalize(item) {
+    item.status = 'finalizing';
+    item.stage = null;
+    item.error = null;
+    changed();
+
+    try {
+      await deps.api.post(item.context.apiEndpoint + '/finalize-upload', {
+        videoId: item.videoId,
+        collectionId: item.collectionId,
+        filename: item.filename,
+        parentType: item.context.parentType,
+        parentId: item.context.parentId
+      });
+
+      item.status = 'complete';
+      changed();
+
+      deps.notify.success(`${item.filename} uploaded successfully. Video is now processing on Bunny.`);
+
+      deps.schedule(() => {
+        remove(item);
+        changed();
+      }, 2000);
+    } catch (error) {
+      fail(item, 'finalize', error, 'Failed to create file record');
+    }
+
+    processQueue();
+  }
+
+  return {
+    /**
+     * Queues the video files among `files` and returns how many were queued.
+     * context: { scope, apiEndpoint, parentType, parentId, collection }
+     */
+    add(files, context) {
+      const videos = Array.from(files).filter(file => file.type.startsWith('video/'));
+
+      for (const file of videos) {
+        items.push({
+          id: ++nextId,
+          file,
+          filename: file.name,
+          size: file.size,
+          uploaded: 0,
+          progress: 0,
+          status: 'pending',
+          stage: null,
+          error: null,
+          tus: null,
+          videoId: null,
+          collectionId: null,
+          context,
+          viewPath: deps.view.path()
+        });
+      }
+
+      if (videos.length > 0) {
+        changed();
+        processQueue();
+      }
+
+      return videos.length;
+    },
+
+    /**
+     * Plain snapshots of the uploads of one scope, in queue order.
+     * The File and the tus upload stay inside the manager.
+     */
+    list(scope) {
+      return items
+        .filter(item => item.context.scope === scope)
+        .map(item => ({
+          id: item.id,
+          filename: item.filename,
+          size: item.size,
+          uploaded: item.uploaded,
+          progress: item.progress,
+          status: item.status,
+          error: item.error,
+          stage: item.stage
+        }));
+    },
+
+    /** Calls fn() after every change; returns the function that unsubscribes. */
+    subscribe(fn) {
+      subscribers.add(fn);
+      return () => subscribers.delete(fn);
+    },
+
+    hasActive() {
+      return items.some(item =>
+        item.status === 'pending' ||
+        item.status === 'initializing' ||
+        item.status === 'uploading' ||
+        item.status === 'finalizing'
+      );
+    }
+  };
+}
