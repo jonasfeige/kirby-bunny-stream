@@ -385,11 +385,11 @@ export default {
 }
 
 .k-bunny-upload-item.is-complete {
-  background: var(--color-positive-light);
+  background: var(--color-green-200);
 }
 
 .k-bunny-upload-item.is-error {
-  background: var(--color-negative-light);
+  background: var(--color-red-200);
 }
 
 .k-bunny-upload-item-info {
@@ -450,11 +450,11 @@ export default {
 }
 
 .k-bunny-upload-status.is-success {
-  color: var(--color-positive);
+  color: var(--color-green-700);
 }
 
 .k-bunny-upload-status.is-error {
-  color: var(--color-negative);
+  color: var(--color-red-700);
 }
 
 /* Cancel, retry and dismiss buttons */
@@ -485,7 +485,7 @@ export default {
 }
 
 .k-bunny-upload-action.is-negative:hover {
-  color: var(--color-negative);
+  color: var(--color-red-700);
 }
 
 .k-bunny-upload-action svg {
