@@ -110,6 +110,22 @@ export function createUploadManager(deps) {
     }
   }
 
+  // Is this the file of that interrupted upload? Name and size have to match.
+  function canContinue(item, file) {
+    return item.status === 'interrupted' &&
+      !isExpired(item) &&
+      item.filename === file.name &&
+      item.size === file.size;
+  }
+
+  // Gives an interrupted upload its file back and queues it
+  function attach(item, file, context) {
+    item.file = file;
+    item.context = context;
+    item.viewPath = deps.view.path();
+    item.status = 'pending';
+  }
+
   function createItem(values) {
     return Object.assign({
       id: ++nextId,
@@ -371,19 +387,10 @@ export function createUploadManager(deps) {
 
       for (const file of videos) {
         // The same file as an upload interrupted by a closed tab: continue that one
-        const interrupted = items.find(item =>
-          item.status === 'interrupted' &&
-          item.context.scope === context.scope &&
-          item.filename === file.name &&
-          item.size === file.size &&
-          !isExpired(item)
-        );
+        const interrupted = items.find(item => item.context.scope === context.scope && canContinue(item, file));
 
         if (interrupted) {
-          interrupted.file = file;
-          interrupted.context = context;
-          interrupted.viewPath = deps.view.path();
-          interrupted.status = 'pending';
+          attach(interrupted, file, context);
           continue;
         }
 
@@ -402,6 +409,22 @@ export function createUploadManager(deps) {
       }
 
       return videos.length;
+    },
+
+    /**
+     * Continues one interrupted upload with its file. Returns false, and starts nothing,
+     * if this is not the same file (name and size) or the upload is too old to continue.
+     */
+    continueWith(id, file, context) {
+      const item = find(id);
+      if (!item || !canContinue(item, file)) {
+        return false;
+      }
+
+      attach(item, file, context);
+      changed();
+      processQueue();
+      return true;
     },
 
     /**
