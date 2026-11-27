@@ -63,8 +63,10 @@ and `tests/js/` are identical on `main` and `2.x`: change them on both branches.
 Unfinished uploads are also kept in `localStorage` (`jonasfeige.kirby-bunny-stream.uploads`:
 video ID, TUS upload URL, credentials, context). After a closed tab, `manager.restore()` lists
 them as `interrupted`; adding the same file (name and size) continues the upload without a new
-init, within the six-hour signature lifetime. A Web Lock per video (`bunny-stream-upload:<id>`)
-keeps a second tab from treating a running upload as interrupted.
+init, within the six-hour signature lifetime. `src/uploadLiveness.js` keeps a second tab from
+treating a running upload as interrupted: a Web Lock per video (`bunny-stream-upload:<id>`) in a
+secure context, and on plain http (local `.test` sites!) a BroadcastChannel question that live
+tabs answer within 300 ms. It is shared between the branches like the manager.
 
 ### Local development with a symlinked checkout
 

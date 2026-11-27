@@ -85,7 +85,9 @@ changes system and a server-side record were considered and set aside for 2.1.0)
   deletes the video on Bunny. Past the signature expiry (six hours) only Dismiss is offered.
 - An upload whose transfer had finished is restored as a failed finalize: Retry needs no file.
 - A Web Lock per video marks uploads that are alive in some tab, so a second tab does not
-  restore them. Without the Locks API (no secure context) there is no such protection.
+  restore them. Without the Locks API (plain http, e.g. local `.test` sites) the tab asks the
+  others over a BroadcastChannel and waits 300 ms for answers (added 2026-11-27 after a second
+  tab on `http://baukasten.test` listed a running upload as interrupted).
 - Same browser only. No PHP changes.
 
 ## Known limit

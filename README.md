@@ -206,7 +206,7 @@ A direct upload keeps running when you leave the page or switch tabs in the Pane
 
 Reloading or closing the browser tab stops the upload, so the browser asks for confirmation first. When you come back, the field lists it as interrupted with the progress it had. Click the interrupted item and choose the same file again, or drop that file onto it, and it continues from where it stopped; or dismiss it, which deletes the unfinished video on Bunny. This works in the same browser, for six hours after the upload was started. After that it can only be dismissed. For this the browser keeps a small record of each unfinished upload in its local storage.
 
-On a site served over plain `http` (other than `localhost`) the browser cannot tell a running upload in another tab from an interrupted one: a second tab on the same page then lists it as interrupted. Leave it alone there until the first tab is done.
+An upload that is still running in another tab of the same browser is not listed as interrupted.
 
 After a dropped connection the upload retries on its own for about four minutes. If it still fails, you get a notification and the item stays in the list with two buttons: **Retry** continues from the last uploaded byte, **Dismiss** removes it and deletes the unfinished video on Bunny. Retry works for six hours after the upload was started.
 
