@@ -25,6 +25,9 @@
  */
 const STORAGE_KEY = 'jonasfeige.kirby-bunny-stream.uploads';
 const lockName = videoId => 'bunny-stream-upload:' + videoId;
+// A locked upload is tried again after this many ms, at most this many times in a row
+const LOCKED_WAIT_TIME = 30000;
+const LOCKED_WAITS = 5;
 
 export function createUploadManager(deps) {
   const items = [];
@@ -146,6 +149,9 @@ export function createUploadManager(deps) {
       uploadUrl: null,
       transferred: false,
       connectionLost: false,
+      // Waiting out Bunny's lock: how often so far, and the wait that is running
+      lockedWaits: 0,
+      lockWait: null,
       videoId: null,
       collectionId: null,
       context: null,
@@ -176,11 +182,15 @@ export function createUploadManager(deps) {
     }
   }
 
-  function fail(item, stage, error, fallback) {
+  function fail(item, stage, error, fallback, silent = false) {
     item.status = 'error';
     item.stage = stage;
     item.error = (error && error.message) || fallback;
     changed();
+
+    if (silent) {
+      return;
+    }
 
     // The field may not be on screen: say so wherever the editor is now
     deps.notify.error(deps.t('bunny-stream.upload.failed', { filename: item.filename, error: item.error }));
@@ -313,11 +323,33 @@ export function createUploadManager(deps) {
         const response = error && error.originalResponse;
         item.connectionLost = Boolean(error && error.originalRequest && !response);
 
+        const status = response ? response.getStatus() : null;
+
+        // 423 Locked: after a connection died, Bunny keeps the upload locked for a while
+        // (longer than a minute has been seen). Not a failure yet: wait and try again.
+        if (status === 423 && item.lockedWaits < LOCKED_WAITS) {
+          item.lockedWaits++;
+          const wait = item.lockWait = {};
+
+          const message = deps.t('bunny-stream.upload.error.locked');
+          fail(item, 'upload', { message }, message, true);
+
+          deps.schedule(() => {
+            // Unless retried by hand, dismissed or cancelled in the meantime
+            if (item.lockWait === wait && item.status === 'error' && items.includes(item)) {
+              api.retry(item.id);
+            }
+          }, LOCKED_WAIT_TIME);
+
+          processQueue();
+          return;
+        }
+
         let message = deps.t('bunny-stream.upload.error.transfer');
         if (item.connectionLost) {
           message = deps.t('bunny-stream.upload.error.connection');
         } else if (response) {
-          message = deps.t('bunny-stream.upload.error.server', { status: response.getStatus() });
+          message = deps.t('bunny-stream.upload.error.server', { status });
         }
 
         fail(item, 'upload', { message }, message);
@@ -334,6 +366,7 @@ export function createUploadManager(deps) {
       },
       onChunkComplete: (chunkSize, bytesAccepted) => {
         item.accepted = bytesAccepted;
+        item.lockedWaits = 0;
         remember(item);
       },
       onSuccess: () => {
@@ -565,6 +598,9 @@ export function createUploadManager(deps) {
       if (!item || item.status !== 'error') {
         return;
       }
+
+      // A wait for Bunny's lock ends here; its timer must not retry a second time
+      item.lockWait = null;
 
       // An upload restored after a closed tab was not started from any view yet
       if (item.viewPath === null) {

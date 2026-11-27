@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Direct uploads stay visible: leaving the page or switching tabs no longer hides a running upload, the field shows it again when you come back.
 - Failed direct uploads can be retried (continues from the last uploaded byte) or dismissed (deletes the unfinished video on Bunny), and are announced with a notification. The automatic retry window after a dropped connection is about four minutes instead of 40 seconds.
 - Direct uploads can be continued after the browser tab was closed or reloaded: the field lists them as interrupted, adding the same file again continues from the last uploaded byte, dismissing deletes the video on Bunny. Same browser, within six hours.
-- An upload that failed because the connection was lost continues by itself when the browser is back online, and says so in plain words instead of the upload library's technical message.
+- An upload that failed because the connection was lost continues by itself when the browser is back online, and says so in plain words instead of the upload library's technical message. If Bunny still holds the upload locked from the dead connection (status 423), the plugin waits and tries again, up to five times, 30 seconds apart.
 - The browser asks for confirmation before a reload or close would interrupt running uploads.
 - More videos can be added while one is uploading; they join the queue.
 - The upload field shows a default help text below the upload area, in English or German, in Kirby's standard help style. Set `help` in the blueprint to replace it, or `help: false` for none.

@@ -26,6 +26,7 @@
   "bunny-stream.upload.error.finalize": "Failed to create file record",
   "bunny-stream.upload.error.init": "Failed to initialize upload",
   "bunny-stream.upload.error.interrupted": "Interrupted before the file was created",
+  "bunny-stream.upload.error.locked": "Bunny is still closing the interrupted connection. Trying again shortly.",
   "bunny-stream.upload.error.server": "Bunny did not accept the upload (status {status}).",
   "bunny-stream.upload.error.transfer": "Upload failed",
   "bunny-stream.upload.expired": "Interrupted. Too old to continue: dismiss it, then upload the file again.",
