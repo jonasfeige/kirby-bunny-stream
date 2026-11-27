@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `kirby bunny:sync` (needs the Kirby CLI): moves videos into the collections their pages belong to now, after pages were renamed, moved or duplicated or the collection settings changed. It only reports unless `--apply` is given, removes collections it has emptied, leaves videos alone whose collection is not clear, and lists Kirby files whose video no longer exists on Bunny.
+- `kirby bunny:sync` (needs the Kirby CLI): moves videos into the collections their pages belong to now, after pages were renamed, moved or duplicated or the collection settings changed. It only reports unless `--apply` is given, removes collections it has emptied, leaves videos alone whose collection is not clear (on a page that only offers the direct upload, the upload area's collection is the one that counts), and lists Kirby files whose video no longer exists on Bunny.
 
 ### Fixed
 - A library with more than 100 collections: a collection beyond the first hundred was not found and was created a second time under the same name on the next upload. The collection list is now read to its end.

@@ -206,52 +206,101 @@ final class CollectionSync
      * (file blueprint option or the default), and the one of each direct upload area in its
      * parent's blueprint. A stored video does not record which way it came in.
      *
+     * When the parent's blueprint switches the standard upload off (every list of its
+     * bunny-video files has `create: false`) and has direct upload areas, only theirs count.
+     *
      * @return list<string>
      */
     private static function candidates(File $file): array
     {
         $parent = $file->parent();
-        $names = [];
 
         try {
-            $names[] = VideoUploader::collectionName($parent, $file->blueprint()->options()['collection'] ?? null);
+            $standard = VideoUploader::collectionName($parent, $file->blueprint()->options()['collection'] ?? null);
         } catch (Throwable) {
-            $names[] = VideoUploader::collectionName($parent, null);
+            $standard = VideoUploader::collectionName($parent, null);
         }
 
         try {
-            foreach (self::uploadAreas($parent->blueprint()->toArray()) as $area) {
+            $blueprint = $parent->blueprint()->toArray();
+            $direct = [];
+
+            foreach (self::uploadAreas($blueprint) as $area) {
                 $option = $area['collection'] ?? null;
-                $names[] = VideoUploader::collectionName($parent, is_string($option) ? $option : null);
+                $direct[] = VideoUploader::collectionName($parent, is_string($option) ? $option : null);
             }
+
+            $names = $direct !== [] && self::standardUploadIsOff($blueprint) ? $direct : [$standard, ...$direct];
         } catch (Throwable) {
             // A broken page blueprint leaves the standard upload's collection
+            $names = [$standard];
         }
 
         return array_values(array_unique($names));
     }
 
     /**
-     * Every direct upload area in a blueprint definition, wherever it is nested: a section
-     * in Kirby 5, a field in Kirby 6.
-     *
-     * @return list<array<string, mixed>>
+     * True when the blueprint lists the parent's bunny-video files (files section in Kirby 5,
+     * filelist field in Kirby 6) and none of these lists, nor a files picker, takes uploads
+     * for that template. Without such a list nothing is known, so both ways stay possible.
      */
-    private static function uploadAreas(array $definition): array
+    private static function standardUploadIsOff(array $blueprint): bool
     {
-        $areas = [];
+        $lists = 0;
 
-        if (($definition['type'] ?? null) === self::UPLOAD_TYPE) {
-            $areas[] = $definition;
-        }
+        foreach (self::definitions($blueprint) as $definition) {
+            $type = $definition['type'] ?? null;
 
-        foreach ($definition as $value) {
-            if (is_array($value)) {
-                $areas = [...$areas, ...self::uploadAreas($value)];
+            if (in_array($type, ['files', 'filelist'], true) && ($definition['template'] ?? $definition['blueprint'] ?? null) === 'bunny-video') {
+                if (($definition['create'] ?? true) !== false) {
+                    return false;
+                }
+
+                $lists++;
+            }
+
+            // A picker field can upload too: `uploads: bunny-video` or `uploads: { template: bunny-video }`
+            $uploads = $definition['uploads'] ?? null;
+
+            if ($uploads === 'bunny-video' || (is_array($uploads) && ($uploads['template'] ?? null) === 'bunny-video')) {
+                return false;
             }
         }
 
-        return $areas;
+        return $lists > 0;
+    }
+
+    /**
+     * Every direct upload area in a blueprint definition: a section in Kirby 5, a field in
+     * Kirby 6.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function uploadAreas(array $blueprint): array
+    {
+        return array_values(array_filter(
+            self::definitions($blueprint),
+            fn (array $definition): bool => ($definition['type'] ?? null) === self::UPLOAD_TYPE
+        ));
+    }
+
+    /**
+     * Every section or field definition (an array with a `type`) in a blueprint, wherever
+     * it is nested.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function definitions(array $node): array
+    {
+        $found = is_string($node['type'] ?? null) ? [$node] : [];
+
+        foreach ($node as $value) {
+            if (is_array($value)) {
+                $found = [...$found, ...self::definitions($value)];
+            }
+        }
+
+        return $found;
     }
 
     /**
