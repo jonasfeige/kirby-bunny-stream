@@ -5,6 +5,7 @@
 /.claude export-ignore
 /.github export-ignore
 /node_modules export-ignore
+/docs export-ignore
 /tests export-ignore
 /phpunit.xml export-ignore
 .gitattributes export-ignore
