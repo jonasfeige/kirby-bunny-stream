@@ -63,7 +63,8 @@ export function getUploadManager() {
       schedule: (fn, ms) => setTimeout(fn, ms),
       storage,
       locks,
-      now: () => Date.now() / 1000
+      now: () => Date.now() / 1000,
+      t: (key, data) => panel.t(key, data)
     });
   }
 

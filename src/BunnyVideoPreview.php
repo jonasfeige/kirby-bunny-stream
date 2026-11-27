@@ -117,7 +117,7 @@ class BunnyVideoPreview extends FilePreview
         [$width, $height] = BunnyStreamClient::displayDimensions($bunnyData);
         if ($width && $height) {
             $details[] = [
-                'title' => 'Dimensions',
+                'title' => \Kirby\Toolkit\I18n::translate('bunny-stream.preview.dimensions', 'Dimensions'),
                 'text' => "{$width} × {$height}",
             ];
         }
@@ -128,7 +128,7 @@ class BunnyVideoPreview extends FilePreview
             $minutes = floor($length / 60);
             $seconds = $length % 60;
             $details[] = [
-                'title' => 'Duration',
+                'title' => \Kirby\Toolkit\I18n::translate('bunny-stream.preview.duration', 'Duration'),
                 'text' => sprintf('%d:%02d', $minutes, $seconds),
             ];
         }
@@ -137,7 +137,7 @@ class BunnyVideoPreview extends FilePreview
         $storageSize = $bunnyData['storageSize'] ?? null;
         if ($storageSize) {
             $details[] = [
-                'title' => 'Size',
+                'title' => \Kirby\Toolkit\I18n::translate('bunny-stream.preview.size', 'Size'),
                 'text' => $this->formatBytes($storageSize),
             ];
         }
@@ -146,7 +146,7 @@ class BunnyVideoPreview extends FilePreview
         $resolutions = $bunnyData['availableResolutions'] ?? null;
         if ($resolutions) {
             $details[] = [
-                'title' => 'Resolutions',
+                'title' => \Kirby\Toolkit\I18n::translate('bunny-stream.preview.resolutions', 'Resolutions'),
                 'text' => $resolutions,
             ];
         }

@@ -33,7 +33,7 @@ class BunnyVideoUploadField extends DisplayField
     public function label(): string
     {
         if ($this->label === null || $this->label === []) {
-            return 'Upload Video';
+            return \Kirby\Toolkit\I18n::translate('bunny-stream.upload.label', 'Upload Video');
         }
 
         return parent::label();

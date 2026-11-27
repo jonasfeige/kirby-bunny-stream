@@ -410,6 +410,22 @@ The plugin includes a custom Panel file preview that shows:
 - **Processing**: Spinner with current status
 - **Ready**: Embedded video player
 
+## Translations
+
+The upload field, the video preview and the upload error messages follow the Panel language of the logged-in user. English and German are included (`translations/en.json`, `translations/de.json`).
+
+To change a text or add another language, set the keys in your own translations, for example in `site/languages/fr.php` or a small plugin:
+
+```php
+Kirby::plugin('my/bunny-translations', [
+    'translations' => [
+        'fr' => [
+            'bunny-stream.upload.drop' => 'Déposez vos vidéos ici',
+        ],
+    ],
+]);
+```
+
 ## License
 
 MIT
