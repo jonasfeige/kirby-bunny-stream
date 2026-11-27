@@ -185,7 +185,7 @@ Reloading or closing the browser tab stops the upload, so the browser asks for c
 
 An upload that is still running in another tab of the same browser is not listed as interrupted.
 
-After a dropped connection the upload retries on its own for about four minutes. If it still fails, you get a notification and the item stays in the list with two buttons: **Retry** continues from the last uploaded byte, **Dismiss** removes it and deletes the unfinished video on Bunny. Retry works for six hours after the upload was started.
+After a dropped connection the upload retries on its own for about four minutes. If it still fails, you get a notification and the item stays in the list. It continues by itself as soon as the browser is back online, and it has two buttons: **Retry** continues from the last uploaded byte, **Dismiss** removes it and deletes the unfinished video on Bunny. Retry works for six hours after the upload was started.
 
 If only the last step fails (the video is on Bunny, but the Kirby file could not be created), Retry repeats just that step. Dismiss then leaves the video on Bunny.
 

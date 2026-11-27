@@ -36,6 +36,10 @@ let m, posts, tusUploads, notes, scheduled, state, listeners, failing, held, ans
 const STORAGE_KEY = 'jonasfeige.kirby-bunny-stream.uploads';
 const stored = () => JSON.parse(storage.data.get(STORAGE_KEY) || '[]');
 
+// What tus-js-client reports when a request got no answer / was answered with an error status
+const networkError = () => ({ message: 'tus: failed to resume upload, caused by [object ProgressEvent]', originalRequest: {}, originalResponse: null });
+const serverError = status => ({ message: 'tus: unexpected response', originalRequest: {}, originalResponse: { getStatus: () => status } });
+
 const video = (name, size = 100) => ({ name, size, type: 'video/mp4' });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const route = path => path.split('/').pop();
@@ -60,7 +64,7 @@ beforeEach(() => {
   notes = [];
   scheduled = [];
   state = { path: 'pages/work+x', reloads: 0, now: 100 };
-  listeners = { beforeunload: [] };
+  listeners = { beforeunload: [], online: [] };
   failing = new Set();
   held = new Map();
   answers = new Map();
@@ -226,15 +230,15 @@ test('tus retries for about four minutes before giving up', async () => {
 
 test('a tus error marks the item failed at the upload stage and moves on', async () => {
   m.add([video('a.mp4'), video('b.mp4')], ctx); await tick();
-  tusUploads[0].options.onError(new Error('offline')); await tick();
+  tusUploads[0].options.onError(networkError()); await tick();
   const [a, b] = m.list('s1');
-  assert.deepEqual([a.status, a.stage, a.error], ['error', 'upload', 'offline']);
+  assert.deepEqual([a.status, a.stage, a.error], ['error', 'upload', EN['bunny-stream.upload.error.connection']]);
   assert.equal(b.status, 'uploading');
 });
 
 test('retry at the upload stage continues the same upload URL with fresh retries, without a new init', async () => {
   m.add([video('a.mp4')], ctx); await tick();
-  tusUploads[0].options.onError(new Error('offline'));
+  tusUploads[0].options.onError(networkError());
   m.retry(m.list('s1')[0].id); await tick();
   // A new tus object (its automatic retries start over) that resumes the existing upload
   assert.equal(tusUploads.length, 2);
@@ -265,7 +269,7 @@ test('retry at the init stage repeats init', async () => {
 
 test('retry at the upload stage waits its turn while another upload is running', async () => {
   m.add([video('a.mp4'), video('b.mp4')], ctx); await tick();
-  tusUploads[0].options.onError(new Error('offline')); await tick();
+  tusUploads[0].options.onError(networkError()); await tick();
   m.retry(m.list('s1')[0].id); await tick();
   assert.equal(tusUploads.length, 2);
   assert.equal(m.list('s1')[0].status, 'pending');
@@ -276,7 +280,7 @@ test('retry at the upload stage waits its turn while another upload is running',
 
 test('dismiss deletes the Bunny record and removes the item', async () => {
   m.add([video('a.mp4')], ctx); await tick();
-  tusUploads[0].options.onError(new Error('offline'));
+  tusUploads[0].options.onError(networkError());
   await m.dismiss(m.list('s1')[0].id);
   assert.deepEqual(posts.at(-1), ['bunny-stream/cancel-upload', { videoId: 'v1', collectionId: 'c1' }]);
   assert.deepEqual(m.list('s1'), []);
@@ -292,7 +296,7 @@ test('dismiss after a failed init sends no cleanup request', async () => {
 
 test('dismiss removes the item even when the cleanup request fails', async () => {
   m.add([video('a.mp4')], ctx); await tick();
-  tusUploads[0].options.onError(new Error('offline'));
+  tusUploads[0].options.onError(networkError());
   failNext('cancel-upload');
   await m.dismiss(m.list('s1')[0].id);
   assert.deepEqual(m.list('s1'), []);
@@ -322,7 +326,7 @@ test('the unload guard exists only while something is active', async () => {
   const e = { preventDefault() { this.prevented = true; } };
   listeners.beforeunload[0](e);
   assert.equal(e.prevented, true);
-  tusUploads[0].options.onError(new Error('offline'));
+  tusUploads[0].options.onError(networkError());
   assert.equal(listeners.beforeunload.length, 0);
 });
 
@@ -363,8 +367,8 @@ test('tus keeps retrying while the browser is offline, but not on a rejected req
 
 test('a failed upload is announced with a notification', async () => {
   m.add([video('a.mp4')], ctx); await tick();
-  tusUploads[0].options.onError(new Error('offline'));
-  assert.deepEqual(notes, [['error', 'Upload of a.mp4 failed: offline']]);
+  tusUploads[0].options.onError(networkError());
+  assert.deepEqual(notes, [['error', 'Upload of a.mp4 failed: ' + EN['bunny-stream.upload.error.connection']]]);
 });
 
 test('the next upload waits until a cancelled video is deleted on Bunny', async () => {
@@ -639,4 +643,31 @@ test('an upload dismissed while restore was checking other tabs is not listed', 
 test('tus keeps no resume records of its own', async () => {
   m.add([video('a.mp4')], ctx); await tick();
   assert.equal(tusUploads[0].options.storeFingerprintForResuming, false);
+});
+
+// --- Failure messages and coming back online ---
+
+test('a rejected upload names the status instead of the library\'s raw message', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(serverError(403));
+  assert.equal(m.list('s1')[0].error, 'Bunny did not accept the upload (status 403).');
+});
+
+test('an upload that lost its connection continues by itself when the browser is back online', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(networkError());
+  assert.equal(m.list('s1')[0].status, 'error');
+  listeners.online.forEach(fn => fn());
+  await tick();
+  assert.equal(m.list('s1')[0].status, 'uploading');
+  assert.equal(tusUploads[1].options.uploadUrl, 'https://tus.example/files/0');
+});
+
+test('coming back online does not retry an upload Bunny rejected', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(serverError(403));
+  listeners.online.forEach(fn => fn());
+  await tick();
+  assert.equal(m.list('s1')[0].status, 'error');
+  assert.equal(tusUploads.length, 1);
 });
