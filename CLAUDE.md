@@ -114,6 +114,7 @@ src/
   BunnyVideoUploadField.php   # Direct upload field (DisplayField; props for the Vue component)
   VideoUploader.php           # Upload logic, collection resolution
   VideoReferences.php         # Whether another Kirby file uses the same Bunny video (duplicated pages); asked before every Bunny delete
+  CollectionSync.php          # `kirby bunny:sync`: moves videos into the collections the current rules give them; identical on main and 2.x
   components/
     BunnyVideoPreview.vue     # Vue component for Panel preview
     BunnyVideoUpload.vue      # Vue component for the direct TUS upload field (view only)
