@@ -94,6 +94,11 @@ src/
   uploadManager.js            # Direct upload queue: init, tus, finalize, retry, cancel (no Vue, no globals)
   panelUploadManager.js       # The shared manager instance, wired to window.panel and tus-js-client
   index.js                    # Vue component registration
+translations/
+  en.json, de.json            # All Panel texts (keys `bunny-stream.*`); registered in index.php,
+                              # used via $t() in Vue, deps.t in the upload manager, I18n in PHP.
+                              # Identical on main and 2.x; a JS test checks en and de have the
+                              # same keys and placeholders
 sections/
   bunny-video-upload.php      # Direct upload section definition
 blueprints/

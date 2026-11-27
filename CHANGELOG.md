@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Failed direct uploads can be retried (continues from the last uploaded byte) or dismissed (deletes the unfinished video on Bunny), and are announced with a notification. The automatic retry window after a dropped connection is about four minutes instead of 40 seconds.
 - Direct uploads can be continued after the browser tab was closed or reloaded: the section lists them as interrupted, adding the same file again continues from the last uploaded byte, dismissing deletes the video on Bunny. Same browser, within six hours.
 - The browser asks for confirmation before a reload or close would interrupt running uploads.
+- More videos can be added while one is uploading; they join the queue.
+- German Panel translation for the upload section, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages with Kirby's `translations` option.
 
 ### Fixed
 - Clicking next to the buttons of a listed upload no longer opens the file picker.

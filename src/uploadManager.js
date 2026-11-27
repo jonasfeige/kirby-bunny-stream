@@ -20,6 +20,8 @@
  *   locks.hold(name)                 marks an upload as alive in this tab; returns release()
  *   locks.held()                     Promise of the names held by any tab
  *   now()                            unix time in seconds
+ *   t(key, data)                     translated text in the editor's Panel language
+ *                                    (keys in translations/*.json)
  */
 const STORAGE_KEY = 'jonasfeige.kirby-bunny-stream.uploads';
 const lockName = videoId => 'bunny-stream-upload:' + videoId;
@@ -173,7 +175,7 @@ export function createUploadManager(deps) {
     changed();
 
     // The field may not be on screen: say so wherever the editor is now
-    deps.notify.error(`Upload of ${item.filename} failed: ${item.error}`);
+    deps.notify.error(deps.t('bunny-stream.upload.failed', { filename: item.filename, error: item.error }));
   }
 
   // Deletes the video record on Bunny. Never blocks the UI; a failure is announced,
@@ -186,7 +188,7 @@ export function createUploadManager(deps) {
           throw new Error(response.error);
         }
       } catch (error) {
-        deps.notify.error(`The unfinished video ${item.filename} could not be deleted on Bunny. Delete it in the Bunny dashboard before uploading this file again.`);
+        deps.notify.error(deps.t('bunny-stream.upload.cleanupFailed', { filename: item.filename }));
       }
     });
 
@@ -246,7 +248,7 @@ export function createUploadManager(deps) {
       }
 
       if (!response.videoId || !response.tusCredentials) {
-        throw new Error('Invalid init response');
+        throw new Error(deps.t('bunny-stream.upload.error.init'));
       }
 
       item.videoId = response.videoId;
@@ -260,7 +262,7 @@ export function createUploadManager(deps) {
       if (item.cancelled) {
         return;
       }
-      fail(item, 'init', error, 'Failed to initialize upload');
+      fail(item, 'init', error, deps.t('bunny-stream.upload.error.init'));
       processQueue();
     }
   }
@@ -295,7 +297,7 @@ export function createUploadManager(deps) {
         if (item.cancelled) {
           return;
         }
-        fail(item, 'upload', error, 'Upload failed');
+        fail(item, 'upload', error, deps.t('bunny-stream.upload.error.transfer'));
         processQueue();
       },
       onProgress: (bytesUploaded, bytesTotal) => {
@@ -359,7 +361,7 @@ export function createUploadManager(deps) {
       forget(item);
       changed();
 
-      deps.notify.success(`${item.filename} uploaded successfully. Video is now processing on Bunny.`);
+      deps.notify.success(deps.t('bunny-stream.upload.success', { filename: item.filename }));
 
       deps.schedule(() => {
         remove(item);
@@ -371,7 +373,7 @@ export function createUploadManager(deps) {
         }
       }, 2000);
     } catch (error) {
-      fail(item, 'finalize', error, 'Failed to create file record');
+      fail(item, 'finalize', error, deps.t('bunny-stream.upload.error.finalize'));
     }
 
     processQueue();
@@ -482,7 +484,7 @@ export function createUploadManager(deps) {
           progress: size > 0 ? (uploaded / size) * 100 : 0,
           status: record.transferred ? 'error' : 'interrupted',
           stage: record.transferred ? 'finalize' : null,
-          error: record.transferred ? 'Interrupted before the file was created' : null,
+          error: record.transferred ? deps.t('bunny-stream.upload.error.interrupted') : null,
           credentials: record.credentials,
           uploadUrl: record.uploadUrl || null,
           transferred: Boolean(record.transferred),

@@ -66,20 +66,13 @@ export default {
     },
     statusText() {
       if (this.progress !== null && this.progress !== undefined) {
-        return `Encoding... ${this.progress}%`;
+        return this.$t('bunny-stream.preview.encoding', { percent: this.progress });
       }
 
-      const statusMap = {
-        0: 'Queued',
-        1: 'Processing',
-        2: 'Encoding',
-        3: 'Finished',
-        4: 'Ready',
-        5: 'Error',
-        6: 'Upload failed'
-      };
-
-      return statusMap[this.status] || 'Processing...';
+      // Bunny status codes 0 to 6, see translations/*.json
+      return Number.isInteger(this.status) && this.status >= 0 && this.status <= 6
+        ? this.$t('bunny-stream.preview.status.' + this.status)
+        : this.$t('bunny-stream.preview.processing');
     }
   }
 };

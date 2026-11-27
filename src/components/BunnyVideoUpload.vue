@@ -1,5 +1,5 @@
 <template>
-  <k-section :label="label" class="k-bunny-video-upload-section">
+  <k-section :label="label || $t('bunny-stream.upload.label')" class="k-bunny-video-upload-section">
     <!-- Upload zone -->
     <div
       class="k-bunny-upload-zone"
@@ -49,27 +49,27 @@
 
           <!-- Status indicators -->
           <div v-else-if="upload.status === 'pending'" class="k-bunny-upload-status">
-            Waiting...
+            {{ $t('bunny-stream.upload.waiting') }}
           </div>
           <div v-else-if="upload.status === 'initializing'" class="k-bunny-upload-status">
-            Initializing...
+            {{ $t('bunny-stream.upload.initializing') }}
           </div>
           <div v-else-if="upload.status === 'interrupted'" class="k-bunny-upload-status is-interrupted">
             <template v-if="upload.expired">
-              Interrupted. Too old to continue: dismiss it, then upload the file again.
+              {{ $t('bunny-stream.upload.expired') }}
             </template>
             <template v-else>
-              Interrupted at {{ upload.progress.toFixed(0) }}%. Click here or drop the same file here to continue.
+              {{ $t('bunny-stream.upload.interrupted', { percent: upload.progress.toFixed(0) }) }}
             </template>
           </div>
           <div v-else-if="upload.status === 'finalizing'" class="k-bunny-upload-status">
-            Finalizing...
+            {{ $t('bunny-stream.upload.finalizing') }}
           </div>
           <div v-else-if="upload.status === 'complete'" class="k-bunny-upload-status is-success">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="20 6 9 17 4 12" />
             </svg>
-            Complete
+            {{ $t('bunny-stream.upload.complete') }}
           </div>
           <div v-else-if="upload.status === 'error'" class="k-bunny-upload-status is-error">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -77,7 +77,7 @@
               <line x1="15" y1="9" x2="9" y2="15" />
               <line x1="9" y1="9" x2="15" y2="15" />
             </svg>
-            {{ upload.error || 'Upload failed' }}
+            {{ upload.error || $t('bunny-stream.upload.error.transfer') }}
           </div>
 
           <!-- Cancel a waiting or running upload -->
@@ -88,7 +88,7 @@
             <button
               type="button"
               class="k-bunny-upload-action is-negative"
-              title="Cancel upload"
+              :title="$t('bunny-stream.upload.cancel')"
               @click.stop="cancel(upload.id)"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -104,7 +104,7 @@
               v-if="upload.status === 'error'"
               type="button"
               class="k-bunny-upload-action"
-              title="Retry upload"
+              :title="$t('bunny-stream.upload.retry')"
               @click.stop="retry(upload.id)"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -115,7 +115,7 @@
             <button
               type="button"
               class="k-bunny-upload-action is-negative"
-              :title="upload.stage === 'finalize' ? 'Dismiss (the uploaded video stays on Bunny)' : 'Dismiss and delete the unfinished video on Bunny'"
+              :title="$t(upload.stage === 'finalize' ? 'bunny-stream.upload.dismissKeep' : 'bunny-stream.upload.dismiss')"
               @click.stop="dismiss(upload.id)"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -136,7 +136,7 @@
           </svg>
         </div>
         <div class="k-bunny-upload-text">
-          <strong>Drop videos here</strong> <span>or click to browse</span>
+          <strong>{{ $t('bunny-stream.upload.drop') }}</strong> <span>{{ $t('bunny-stream.upload.browse') }}</span>
         </div>
         <div v-if="help" class="k-bunny-upload-help">{{ help }}</div>
       </div>
@@ -152,7 +152,7 @@ export default {
     // Props from blueprint
     label: {
       type: String,
-      default: 'Upload Video'
+      default: null
     },
     help: {
       type: String,
@@ -279,7 +279,7 @@ export default {
       const queued = this.manager.add(files, this.context());
 
       if (queued === 0) {
-        this.$panel.notification.error('Please select video files only');
+        this.$panel.notification.error(this.$t('bunny-stream.upload.videosOnly'));
       }
     },
 
@@ -308,7 +308,7 @@ export default {
 
       if (!files.some(file => this.manager.continueWith(upload.id, file, context))) {
         this.$panel.notification.error(
-          `That is not the interrupted file. Choose ${upload.filename} (${this.formatSize(upload.size)}) to continue, or use the upload area for a new video.`
+          this.$t('bunny-stream.upload.wrongFile', { filename: upload.filename, size: this.formatSize(upload.size) })
         );
       }
     },

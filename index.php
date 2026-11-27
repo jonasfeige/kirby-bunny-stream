@@ -56,6 +56,11 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
         'storeThumbnails' => false,
     ],
 
+    // Panel texts in the editor's language (keys start with `bunny-stream.`)
+    'translations' => [
+        'en' => \Kirby\Data\Json::read(__DIR__ . '/translations/en.json'),
+        'de' => \Kirby\Data\Json::read(__DIR__ . '/translations/de.json'),
+    ],
     'blueprints' => [
         'files/bunny-video' => __DIR__ . '/blueprints/files/bunny-video.yml',
         'files/bunny-video-fields' => __DIR__ . '/blueprints/files/bunny-video-fields.yml',
@@ -351,7 +356,7 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
                         // Use kirby()->page() which finds both published and draft pages
                         $parent = kirby()->page($parentId);
                         if (!$parent) {
-                            throw new NotFoundException('Parent page not found');
+                            throw new NotFoundException(\Kirby\Toolkit\I18n::translate('bunny-stream.error.parentNotFound', 'Parent page not found'));
                         }
                     }
 
@@ -370,13 +375,13 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
                     // Check if a video with this title already exists in the Bunny collection
                     $existingVideo = $client->findVideoByTitle($filename, $collectionId);
                     if ($existingVideo) {
-                        throw new DuplicateException("A video named '{$filename}' already exists in this collection. Please use a different filename.");
+                        throw new DuplicateException(\Kirby\Toolkit\I18n::template('bunny-stream.error.duplicateVideo', null, ['filename' => $filename]));
                     }
 
                     // Check if a Kirby file with this name already exists
                     $existingFile = $parent->file($filename);
                     if ($existingFile) {
-                        throw new DuplicateException("A file named '{$filename}' already exists on this page. Please use a different filename or delete the existing file first.");
+                        throw new DuplicateException(\Kirby\Toolkit\I18n::template('bunny-stream.error.duplicateFile', null, ['filename' => $filename]));
                     }
 
                     // Create video on Bunny
@@ -421,7 +426,7 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
                         // Use kirby()->page() which finds both published and draft pages
                         $parent = kirby()->page($parentId);
                         if (!$parent) {
-                            throw new NotFoundException('Parent page not found');
+                            throw new NotFoundException(\Kirby\Toolkit\I18n::translate('bunny-stream.error.parentNotFound', 'Parent page not found'));
                         }
                     }
 

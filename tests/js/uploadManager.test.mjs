@@ -1,6 +1,15 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createUploadManager } from '../../src/uploadManager.js';
+
+// The plugin's real English strings, rendered like the Panel's $t()
+const EN = JSON.parse(readFileSync(new URL('../../translations/en.json', import.meta.url), 'utf8'));
+const DE = JSON.parse(readFileSync(new URL('../../translations/de.json', import.meta.url), 'utf8'));
+const translate = (key, data = {}) => {
+  if (!(key in EN)) throw new Error('Missing translation: ' + key);
+  return EN[key].replace(/\{(\w+)\}/g, (match, name) => data[name]);
+};
 
 const INIT_RESPONSE = {
   videoId: 'v1',
@@ -140,7 +149,8 @@ function build() {
       hold: name => { locks.mine.add(name); return () => locks.mine.delete(name); },
       held: async () => [...locks.mine, ...locks.foreign]
     },
-    now: () => state.now
+    now: () => state.now,
+    t: (key, data) => (state.t || translate)(key, data)
   });
 }
 
@@ -557,4 +567,58 @@ test('continueWith rejects an expired upload', async () => {
   state.now = 123;
   assert.equal(m.continueWith(m.list('s1')[0].id, video('a.mp4'), ctx), false);
   assert.equal(m.list('s1')[0].status, 'interrupted');
+});
+
+// --- Translations ---
+
+test('every message has an English and a German text with the same placeholders', () => {
+  assert.deepEqual(Object.keys(DE), Object.keys(EN));
+  const placeholders = text => (text.match(/\{\w+\}/g) || []).sort();
+  for (const key of Object.keys(EN)) {
+    assert.deepEqual(placeholders(DE[key]), placeholders(EN[key]), key);
+  }
+});
+
+test('a failure without a message of its own gets a translated one', async () => {
+  failNext('init-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  // the fake request fails with its own message, so use a tus error without one
+  m.add([video('b.mp4')], ctx); await tick();
+  tusUploads[0].options.onError({});
+  assert.equal(m.list('s1')[1].error, EN['bunny-stream.upload.error.transfer']);
+  assert.equal(notes.at(-1)[1], 'Upload of b.mp4 failed: Upload failed');
+});
+
+test('all messages go through the translation function', async () => {
+  state.t = key => '[' + key + ']';
+  m = build();
+
+  // success
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  // transfer failure without a message, then a cleanup that fails
+  m.add([video('b.mp4')], ctx); await tick();
+  tusUploads[1].options.onError({});
+  failNext('cancel-upload');
+  await m.dismiss(m.list('s1').find(u => u.filename === 'b.mp4').id);
+  // finalize failure: the request error has its own message, the notification is ours
+  failNext('finalize-upload');
+  m.add([video('c.mp4')], ctx); await tick();
+  await tusUploads[2].options.onSuccess(); await tick();
+
+  assert.deepEqual(notes.map(n => n[1]), [
+    '[bunny-stream.upload.success]',
+    '[bunny-stream.upload.failed]',
+    '[bunny-stream.upload.cleanupFailed]',
+    '[bunny-stream.upload.failed]'
+  ]);
+});
+
+test('an upload restored after its transfer says so in the editor\'s language', async () => {
+  failNext('finalize-upload');
+  m.add([video('a.mp4')], ctx); await tick();
+  await tusUploads[0].options.onSuccess(); await tick();
+  state.t = key => '[' + key + ']';
+  reopen(); await m.restore();
+  assert.equal(m.list('s1')[0].error, '[bunny-stream.upload.error.interrupted]');
 });
