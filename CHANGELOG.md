@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.2] - 2026-11-27
+
+### Fixed
+- Deleting a duplicated page no longer deletes the original's videos on Bunny. A duplicate shares its videos with the original; a video is now deleted on Bunny only when the last Kirby file that uses it is deleted or has its video replaced. With `storeThumbnails`, the duplicate uses its own copy of the thumbnail, and deleting it leaves the original's thumbnail in place.
+
+### Changed
+- Upload section: the prompt text has a normal line height, a file's size is shown once while it uploads, and long file names wrap onto a second line before they are cut off.
+
 ## [2.1.1] - 2026-11-27
 
 ### Removed

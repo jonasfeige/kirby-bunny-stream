@@ -97,11 +97,26 @@ Add a prefix to all collection names via config:
 },
 ```
 
-#### Duplicate Handling
+#### Same filename twice
 
-Duplicate filenames within a collection are handled differently:
-- **Direct upload (TUS)**: Blocks upload with error message
-- **Standard upload**: Replaces existing video (useful for re-uploads after failures)
+Bunny videos are told apart by filename within a collection, and the two upload methods treat a second video of the same name differently:
+
+- **Direct upload**: refuses it with an error message. Nothing is replaced.
+- **Standard upload**: deletes the existing video of that name in the collection on Bunny and uploads the new one. That is useful for uploading again after a failure.
+
+With the default collections (one per page) a name can only clash within its own page. With a shared collection (`collection: "all-videos"`), a standard upload of `intro.mp4` on one page deletes the video of an `intro.mp4` on any other page in that collection, whose Kirby file then points at a video that no longer exists. If you share a collection across pages, use the direct upload only (see `create: false` under [Direct Upload](#direct-upload-large-files)) or make sure filenames are unique.
+
+#### Renamed, moved and duplicated pages
+
+A video is put into its collection when it is uploaded, and it stays there. The plugin does not follow later changes to the page:
+
+- After a page is renamed (new slug) or moved, its existing videos remain in the collection named after the old path. New uploads go to a collection named after the new path. The same applies to all child pages.
+- A new page that takes over an old page's path uploads into that old collection.
+- A duplicated page uses the original's videos, in the original's collection.
+
+Playback is not affected, since videos are addressed by their ID. To find a video in the Bunny library regardless of its collection, search for its filename.
+
+If the Bunny library should stay easy to browse, one stable arrangement is a single page that holds all videos (its collection never changes name), with other pages selecting from it through a [picker field](#selecting-videos) instead of holding videos themselves.
 
 ## Bunny Security Settings
 
@@ -170,12 +185,18 @@ sections:
     create: false  # Disable standard upload
 ```
 
-Both upload methods produce identical results – use whichever suits your needs:
+Both upload methods produce identical file records. They differ in how the file gets to Bunny:
 
-| Method | Best for | Upload path |
-|--------|----------|-------------|
-| Standard (files section) | Small files, familiar UX | Browser → Server → Bunny |
-| Direct (bunny-video-upload) | Large files (100MB+) | Browser → Bunny (TUS) |
+| | Standard (files section) | Direct (`bunny-video-upload`) |
+|---|---|---|
+| Upload path | Browser → your server → Bunny | Browser → Bunny (TUS) |
+| Size limit | PHP's `upload_max_filesize` and `post_max_size` | Bunny's own limit |
+| Server load | Stores the whole file temporarily; the second transfer runs inside the Panel request and can hit PHP's time limit | None, the file never reaches your server |
+| After a lost connection | Starts again from zero | Retries, continues from the last uploaded byte |
+| Same filename again | Replaces the existing video (see [Same filename twice](#same-filename-twice)) | Refused with an error |
+| Best for | Short clips on a server with generous limits | Everything else |
+
+If in doubt, offer only the direct upload and set `create: false` on the files section, as in the example above.
 
 #### Interrupted uploads
 
@@ -190,6 +211,10 @@ After a dropped connection the upload retries on its own for about four minutes.
 If only the last step fails (the video is on Bunny, but the Kirby file could not be created), Retry repeats just that step. Dismiss then leaves the video on Bunny.
 
 If an unfinished upload is lost for good (browser data cleared, or a different browser), its video stays in your Bunny library and blocks that filename ("A video named … already exists in this collection"). Delete it in the Bunny dashboard, then upload again.
+
+### Duplicating and deleting pages
+
+Duplicating a page with its files copies the placeholder files, not the videos: the copy's files point at the same videos on Bunny as the original's. Deleting either page, or a single file, leaves a video on Bunny as long as another Kirby file in the site (drafts included) still uses it; the video is deleted with the last file that uses it. Replacing the video on one of the pages gives that page a new video and leaves the other page's alone.
 
 ### Stored thumbnails
 
