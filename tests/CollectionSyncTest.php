@@ -280,11 +280,11 @@ class CollectionSyncTest extends TestCase
         $this->assertSame('my-site/test', $this->entry(CollectionSync::run($app))['to']);
     }
 
-    private function pageBlueprint(array $uploads): array
+    private function pageBlueprint(array $uploads, ?bool $listCreate = null): array
     {
         return [
             'blueprints' => [
-                'pages/test' => ['title' => 'Test'] + CollectionSyncBlueprint::withUploads($uploads),
+                'pages/test' => ['title' => 'Test'] + CollectionSyncBlueprint::withUploads($uploads, $listCreate),
             ],
         ];
     }
@@ -308,6 +308,47 @@ class CollectionSyncTest extends TestCase
         $this->assertSame('ambiguous', $entry['status']);
         $this->assertEqualsCanonicalizing(['test', 'shared'], $entry['candidates']);
         $this->assertSame([], $client->calls);
+    }
+
+    public function testWithTheStandardUploadSwitchedOffOnlyTheUploadAreasCollectionCounts(): void
+    {
+        $app = $this->app(extensions: $this->pageBlueprint(['shared'], listCreate: false));
+        $this->library(['c1' => 'elsewhere'], ['abc' => 'c1']);
+
+        $entry = $this->entry(CollectionSync::run($app));
+
+        $this->assertSame('move', $entry['status']);
+        $this->assertSame('shared', $entry['to']);
+    }
+
+    public function testWithTheStandardUploadSwitchedOffAVideoInThePagesOwnCollectionIsMoved(): void
+    {
+        $app = $this->app(extensions: $this->pageBlueprint(['shared'], listCreate: false));
+        $this->library(['c1' => 'test'], ['abc' => 'c1']);
+
+        $entry = $this->entry(CollectionSync::run($app));
+
+        $this->assertSame('move', $entry['status']);
+        $this->assertSame('shared', $entry['to']);
+    }
+
+    public function testWithTheStandardUploadOnBothCollectionsStayPossible(): void
+    {
+        $app = $this->app(extensions: $this->pageBlueprint(['shared'], listCreate: true));
+        $this->library(['c1' => 'elsewhere'], ['abc' => 'c1']);
+
+        $this->assertSame('ambiguous', $this->entry(CollectionSync::run($app))['status']);
+    }
+
+    public function testTwoUploadAreasWithDifferentCollectionsStayUnclear(): void
+    {
+        $app = $this->app(extensions: $this->pageBlueprint(['shared', 'other'], listCreate: false));
+        $this->library(['c1' => 'elsewhere'], ['abc' => 'c1']);
+
+        $entry = $this->entry(CollectionSync::run($app));
+
+        $this->assertSame('ambiguous', $entry['status']);
+        $this->assertEqualsCanonicalizing(['shared', 'other'], $entry['candidates']);
     }
 
     public function testAVideoSharedByADuplicatedPageIsListedOnceAndStaysWithEitherPage(): void

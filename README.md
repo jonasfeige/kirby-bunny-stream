@@ -134,7 +134,8 @@ For each video that a Kirby file points at, it compares the collection the video
 
 - A video that already is in one of those collections is left alone.
 - If there is exactly one such collection, the video is moved there. A collection that this empties is removed.
-- If there are several (for example a page whose upload field uses a different collection than its file blueprint), the video is reported as unclear and left where it is.
+- If there are several (for example a page that offers both upload methods with different collections, or two upload fields with different collections), the video is reported as unclear and left where it is.
+- If the page offers only the direct upload (its file list for `bunny-video` has `create: false`), only the upload field's collection counts, so there is one answer.
 - A Kirby file whose video no longer exists on Bunny is reported as missing.
 
 Videos in the Bunny library that no Kirby file points at are not touched. The command only moves videos between collections; it never deletes a video. It can be run as often as you like.
