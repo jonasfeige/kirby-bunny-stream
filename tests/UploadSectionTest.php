@@ -35,12 +35,13 @@ class UploadSectionTest extends TestCase
         $this->assertSame('Video hochladen', $this->section([], 'de')['label']);
     }
 
-    public function testLabelAndHelpFromTheBlueprintStayAsWritten(): void
+    public function testLabelAndHelpFromTheBlueprint(): void
     {
-        $section = $this->section(['label' => 'Clips', 'help' => 'Up to 10 GB'], 'de');
+        $section = $this->section(['label' => 'Clips', 'help' => 'Up to **10 GB**'], 'de');
 
         $this->assertSame('Clips', $section['label']);
-        $this->assertSame('Up to 10 GB', $section['help']);
+        // like Kirby's own sections, help is KirbyText
+        $this->assertSame('<p>Up to <strong>10 GB</strong></p>', $section['help']);
     }
 
     public function testLabelAndHelpCanBeGivenPerLanguage(): void
@@ -52,11 +53,17 @@ class UploadSectionTest extends TestCase
 
         $this->assertSame('Video upload', $this->section($props, 'en')['label']);
         $this->assertSame('Video-Upload', $this->section($props, 'de')['label']);
-        $this->assertSame('Bis zu 10 GB', $this->section($props, 'de')['help']);
+        $this->assertSame('<p>Bis zu 10 GB</p>', $this->section($props, 'de')['help']);
     }
 
-    public function testHelpIsOptional(): void
+    public function testDefaultHelpIsTranslated(): void
     {
-        $this->assertNull($this->section([], 'de')['help']);
+        $this->assertStringStartsWith('<p>Uploads directly to Bunny Stream', $this->section([], 'en')['help']);
+        $this->assertStringStartsWith('<p>Lädt direkt zu Bunny Stream hoch', $this->section([], 'de')['help']);
+    }
+
+    public function testHelpCanBeSwitchedOff(): void
+    {
+        $this->assertNull($this->section(['help' => false], 'de')['help']);
     }
 }

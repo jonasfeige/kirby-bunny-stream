@@ -391,7 +391,7 @@ The plugin includes a custom Panel file preview that shows:
 
 The upload section, the video preview and the upload error messages follow the Panel language of the logged-in user. English and German are included (`translations/en.json`, `translations/de.json`).
 
-The section's `label` and `help` come from your blueprint. Like Kirby's own sections they take one text per language:
+Without a `help` in the blueprint, the section shows the plugin's own short explanation in the Panel language; `help: false` shows none. Your own `label` and `help` take one text per language, like Kirby's own sections, and `help` supports KirbyText:
 
 ```yaml
 videoUpload:

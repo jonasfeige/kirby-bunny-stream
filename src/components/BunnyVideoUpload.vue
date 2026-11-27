@@ -138,9 +138,13 @@
         <div class="k-bunny-upload-text">
           <strong>{{ $t('bunny-stream.upload.drop') }}</strong> <span>{{ $t('bunny-stream.upload.browse') }}</span>
         </div>
-        <div v-if="displayHelp" class="k-bunny-upload-help">{{ displayHelp }}</div>
       </div>
     </div>
+
+    <!-- Help below the zone, as in Kirby's own sections; HTML from the section API (KirbyText) -->
+    <footer v-if="loadedHelp" class="k-bunny-upload-help">
+      <k-text class="k-help" :html="loadedHelp" />
+    </footer>
   </k-section>
 </template>
 
@@ -151,7 +155,8 @@ export default {
   props: {
     // Props from blueprint
     // Label and help as written in the blueprint: a text, or one text per language.
-    // The section API returns them resolved for the Panel language, see load().
+    // The section API returns them resolved for the Panel language, see load(); help is
+    // only shown from there, as HTML.
     label: {
       type: [String, Object],
       default: null
@@ -208,13 +213,6 @@ export default {
         return this.loadedLabel;
       }
       return typeof this.label === 'string' ? this.label : this.$t('bunny-stream.upload.label');
-    },
-
-    displayHelp() {
-      if (this.loaded) {
-        return this.loadedHelp;
-      }
-      return typeof this.help === 'string' ? this.help : null;
     },
 
     scope() {
@@ -412,8 +410,7 @@ export default {
 }
 
 .k-bunny-upload-help {
-  font-size: var(--text-xs);
-  color: var(--color-gray-500);
+  margin-top: var(--spacing-2);
 }
 
 /* The prompt below listed uploads: smaller, without the icon */

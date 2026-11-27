@@ -13,8 +13,16 @@ return [
                 ? I18n::translate('bunny-stream.upload.label', 'Upload Video')
                 : I18n::translate($label, $label);
         },
+        // Without a help text the plugin's own explains what happens to the video;
+        // `help: false` shows none
         'help' => function ($help = null) {
-            return $help === null ? null : I18n::translate($help, $help);
+            if ($help === false) {
+                return null;
+            }
+
+            return $help === null
+                ? I18n::translate('bunny-stream.upload.help')
+                : I18n::translate($help, $help);
         },
         'accept' => function ($accept = 'video/*') {
             return $accept;
@@ -29,6 +37,14 @@ return [
         },
     ],
     'computed' => [
+        // KirbyText, like the help of Kirby's own sections
+        'help' => function () {
+            if (!$this->help) {
+                return null;
+            }
+
+            return $this->kirby()->kirbytext($this->model()->toSafeString($this->help));
+        },
         'parentType' => function () {
             $parent = $this->model();
             if ($parent instanceof \Kirby\Cms\Site) {
