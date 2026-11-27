@@ -14,12 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The browser asks for confirmation before a reload or close would interrupt running uploads.
 - More videos can be added while one is uploading; they join the queue.
 - The upload field shows a default help text below the upload area, in English or German, in Kirby's standard help style. Set `help` in the blueprint to replace it, or `help: false` for none.
-- German Panel translation for the upload field, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages with Kirby's `translations` option.
+- German Panel translation for the upload field, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages from a plugin's `translations` extension (see README).
 
 ### Fixed
 - Clicking next to the buttons of a listed upload no longer opens the file picker.
 - A failed direct upload no longer leaves a video behind on Bunny that blocks the filename: dismissing or cancelling it deletes the video.
 - A direct upload that finishes while another view is open no longer reloads that view.
+- Repeating the last step of a direct upload no longer resets a file that was already created.
 
 ### Changed
 - **Requires Kirby 6 and PHP 8.3+** (**breaking**). Kirby 5 sites stay on 2.x.

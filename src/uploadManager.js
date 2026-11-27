@@ -283,6 +283,8 @@ export function createUploadManager(deps) {
         return status < 400 || status >= 500 || status === 409 || status === 423;
       },
       chunkSize: 5 * 1024 * 1024,
+      // The manager keeps its own record for continuing later; tus-js-client's would pile up
+      storeFingerprintForResuming: false,
       metadata: {
         filetype: item.file.type,
         title: item.filename
@@ -455,8 +457,7 @@ export function createUploadManager(deps) {
      * running in another tab are left alone. Safe to call on every mount.
      */
     async restore() {
-      const records = readRecords();
-      if (records.length === 0) {
+      if (readRecords().length === 0) {
         return;
       }
 
@@ -467,8 +468,9 @@ export function createUploadManager(deps) {
         // Cannot tell: treat every stored upload as unfinished
       }
 
+      // Read after the wait: an upload may have been finished or dismissed meanwhile
       let restored = false;
-      for (const record of records) {
+      for (const record of readRecords()) {
         if (items.some(item => item.videoId === record.videoId) || held.includes(lockName(record.videoId))) {
           continue;
         }

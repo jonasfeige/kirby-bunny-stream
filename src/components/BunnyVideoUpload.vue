@@ -16,14 +16,17 @@
       @drop.prevent="onDrop"
       @click="openFilePicker"
     >
-      <!-- .stop: the native input/change events must not bubble into Kirby's form, which
-           would take them for a value of this field and report unsaved changes -->
+      <!-- .stop on input/change: the native events must not bubble into Kirby's form, which
+           would take them for a value of this field and report unsaved changes.
+           .stop on click: opening the picker for an interrupted item clicks this input; that
+           click must not reach the zone's handler, which would forget which item it is for -->
       <input
         ref="fileInput"
         type="file"
         :accept="accept"
         multiple
         class="k-bunny-file-input"
+        @click.stop
         @input.stop
         @change.stop="onFileSelect"
       >
