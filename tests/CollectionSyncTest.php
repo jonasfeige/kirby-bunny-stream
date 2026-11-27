@@ -45,6 +45,11 @@ class CollectionSyncTest extends TestCase
             public array $collections = [];
             public array $videos = [];
             public array $calls = [];
+            /** Bunny's lists lag behind changes for a moment: report every collection as empty */
+            public bool $staleCounts = false;
+            /** How many reads of a collection's video list still show the videos that left */
+            public int $lateListReads = 0;
+            public array $left = [];
 
             public function listCollections(): array
             {
@@ -53,17 +58,25 @@ class CollectionSyncTest extends TestCase
                     $items[] = [
                         'guid'       => $id,
                         'name'       => $name,
-                        'videoCount' => count(array_keys($this->videos, $id, true)),
+                        'videoCount' => $this->staleCounts ? 0 : count(array_keys($this->videos, $id, true)),
                     ];
                 }
                 return $items;
             }
 
-            public function listVideos(): array
+            public function listVideos(?string $collectionId = null): array
             {
                 $items = [];
-                foreach ($this->videos as $id => $collectionId) {
-                    $items[] = ['guid' => $id, 'collectionId' => $collectionId];
+                if ($collectionId !== null && $this->lateListReads > 0) {
+                    $this->lateListReads--;
+                    foreach ($this->left[$collectionId] ?? [] as $id) {
+                        $items[] = ['guid' => $id, 'collectionId' => $collectionId];
+                    }
+                }
+                foreach ($this->videos as $id => $inCollection) {
+                    if ($collectionId === null || $inCollection === $collectionId) {
+                        $items[] = ['guid' => $id, 'collectionId' => $inCollection];
+                    }
                 }
                 return $items;
             }
@@ -81,6 +94,7 @@ class CollectionSyncTest extends TestCase
 
             public function updateVideo(string $videoId, array $data): array
             {
+                $this->left[$this->videos[$videoId]][] = $videoId;
                 $this->videos[$videoId] = $data['collectionId'];
                 $this->calls[] = "move:$videoId:" . $data['collectionId'];
                 return [];
@@ -119,7 +133,7 @@ class CollectionSyncTest extends TestCase
         $app = $this->app();
         $client = $this->library(['c1' => 'test'], ['abc' => 'c1']);
 
-        $result = CollectionSync::run($app, apply: true);
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
 
         $this->assertSame('ok', $this->entry($result)['status']);
         $this->assertSame([], $client->calls);
@@ -130,7 +144,7 @@ class CollectionSyncTest extends TestCase
         $app = $this->app();
         $client = $this->library(['c1' => 'old-name'], ['abc' => 'c1']);
 
-        $result = CollectionSync::run($app, apply: true);
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
 
         $entry = $this->entry($result);
         $this->assertSame('moved', $entry['status']);
@@ -165,8 +179,66 @@ class CollectionSyncTest extends TestCase
         $app = $this->app();
         $client = $this->library(['c1' => 'old-name'], ['abc' => 'c1', 'foreign' => 'c1']);
 
-        CollectionSync::run($app, apply: true);
+        CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
 
+        $this->assertArrayHasKey('c1', $client->collections);
+    }
+
+    public function testACollectionThatVideosWereMovedIntoIsNeverRemoved(): void
+    {
+        // Two pages whose videos sit in each other's collections; Bunny's counts lag behind
+        // the moves and still say 0 for both
+        $this->app();
+        \Kirby\Filesystem\Dir::make($this->tmp . '/content/other');
+        file_put_contents($this->tmp . '/content/other/other.txt', "Title: Other\n");
+        file_put_contents($this->tmp . '/content/other/clip.mp4', 'x');
+        file_put_contents($this->tmp . '/content/other/clip.mp4.txt', "Template: bunny-video\n\n----\n\nBunnyvideoid: def\n");
+        $app = $this->reboot();
+        $client = $this->library(['c1' => 'test', 'c2' => 'other'], ['abc' => 'c2', 'def' => 'c1']);
+        $client->staleCounts = true;
+
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
+
+        $this->assertSame(['c1' => 'test', 'c2' => 'other'], $client->collections);
+        $this->assertSame([], $result['removedCollections']);
+    }
+
+    public function testACollectionIsOnlyRemovedWhenItsVideoListIsEmptyToo(): void
+    {
+        // The count says 0, but a video nobody moved is still listed in the collection
+        $app = $this->app();
+        $client = $this->library(['c1' => 'old-name'], ['abc' => 'c1', 'foreign' => 'c1']);
+        $client->staleCounts = true;
+
+        CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
+
+        $this->assertArrayHasKey('c1', $client->collections);
+    }
+
+    public function testRemovingAnEmptiedCollectionWaitsForBunnysListToCatchUp(): void
+    {
+        $app = $this->app();
+        $client = $this->library(['c1' => 'old-name'], ['abc' => 'c1']);
+        $client->lateListReads = 2;
+        $waits = [];
+
+        $result = CollectionSync::run($app, apply: true, wait: function (int $seconds) use (&$waits): void {
+            $waits[] = $seconds;
+        });
+
+        $this->assertSame(['old-name'], $result['removedCollections']);
+        $this->assertCount(2, $waits);
+    }
+
+    public function testACollectionWhoseListNeverEmptiesIsKept(): void
+    {
+        $app = $this->app();
+        $client = $this->library(['c1' => 'old-name'], ['abc' => 'c1']);
+        $client->lateListReads = 100;
+
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
+
+        $this->assertSame([], $result['removedCollections']);
         $this->assertArrayHasKey('c1', $client->collections);
     }
 
@@ -175,7 +247,7 @@ class CollectionSyncTest extends TestCase
         $app = $this->app();
         $client = $this->library(['c1' => 'test'], []);
 
-        $result = CollectionSync::run($app, apply: true);
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
 
         $entry = $this->entry($result);
         $this->assertSame('missing', $entry['status']);
@@ -230,7 +302,7 @@ class CollectionSyncTest extends TestCase
         $app = $this->app(extensions: $this->pageBlueprint(['shared']));
         $client = $this->library(['c1' => 'elsewhere'], ['abc' => 'c1']);
 
-        $entry = $this->entry(CollectionSync::run($app, apply: true));
+        $entry = $this->entry(CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null));
 
         // The standard upload would use "test", the upload area "shared"
         $this->assertSame('ambiguous', $entry['status']);
@@ -245,7 +317,7 @@ class CollectionSyncTest extends TestCase
         $app->page('test')->duplicate('copy', ['files' => true]);
         $client = $this->library(['c1' => 'test'], ['abc' => 'c1']);
 
-        $result = CollectionSync::run($app, apply: true);
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
 
         $this->assertCount(1, $result['videos']);
         $this->assertSame('ok', $this->entry($result)['status']);
@@ -259,7 +331,7 @@ class CollectionSyncTest extends TestCase
         $this->video($app)->bunnyPersistField('Bunnycollectionid', 'stale');
         $this->library(['c1' => 'test'], ['abc' => 'c1']);
 
-        CollectionSync::run($this->reboot(), apply: true);
+        CollectionSync::run($this->reboot(), apply: true, wait: fn (int $seconds) => null);
 
         $this->assertStringContainsString(
             'Bunnycollectionid: c1',
@@ -280,7 +352,7 @@ class CollectionSyncTest extends TestCase
             {
                 return [['guid' => 'c1', 'name' => 'old-name', 'videoCount' => 2], ['guid' => 'c2', 'name' => 'test', 'videoCount' => 0]];
             }
-            public function listVideos(): array
+            public function listVideos(?string $collectionId = null): array
             {
                 return [['guid' => 'abc', 'collectionId' => 'c1'], ['guid' => 'def', 'collectionId' => 'c1']];
             }
@@ -299,7 +371,7 @@ class CollectionSyncTest extends TestCase
         };
         (new \ReflectionProperty(BunnyStreamClient::class, 'instance'))->setValue(null, $client);
 
-        $result = CollectionSync::run($app, apply: true);
+        $result = CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null);
 
         $this->assertSame('failed', $this->entry($result, 'abc')['status']);
         $this->assertSame('Bunny said no', $this->entry($result, 'abc')['error']);
@@ -326,7 +398,7 @@ class CollectionSyncTest extends TestCase
         $app = $this->app();
         $this->library(['c1' => 'old-name'], ['abc' => 'c1']);
 
-        $lines = CollectionSync::report(CollectionSync::run($app, apply: true), apply: true);
+        $lines = CollectionSync::report(CollectionSync::run($app, apply: true, wait: fn (int $seconds) => null), apply: true);
 
         $this->assertSame([
             'Moved       test/video.mp4: old-name -> test',
