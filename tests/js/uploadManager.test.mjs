@@ -147,7 +147,10 @@ function build() {
     storage,
     locks: {
       hold: name => { locks.mine.add(name); return () => locks.mine.delete(name); },
-      held: async () => [...locks.mine, ...locks.foreign]
+      held: async () => {
+        if (locks.onHeld) locks.onHeld();
+        return [...locks.mine, ...locks.foreign];
+      }
     },
     now: () => state.now,
     t: (key, data) => (state.t || translate)(key, data)
@@ -621,4 +624,19 @@ test('an upload restored after its transfer says so in the editor\'s language', 
   state.t = key => '[' + key + ']';
   reopen(); await m.restore();
   assert.equal(m.list('s1')[0].error, '[bunny-stream.upload.error.interrupted]');
+});
+
+// --- Found in the pre-release review ---
+
+test('an upload dismissed while restore was checking other tabs is not listed', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  reopen();
+  locks.onHeld = () => storage.data.delete(STORAGE_KEY);   // gone by the time the check returns
+  await m.restore();
+  assert.deepEqual(m.list('s1'), []);
+});
+
+test('tus keeps no resume records of its own', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  assert.equal(tusUploads[0].options.storeFingerprintForResuming, false);
 });

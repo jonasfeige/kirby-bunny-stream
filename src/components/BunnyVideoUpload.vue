@@ -9,12 +9,15 @@
       @drop.prevent="onDrop"
       @click="openFilePicker"
     >
+      <!-- .stop on click: opening the picker for an interrupted item clicks this input; that
+           click must not reach the zone's handler, which would forget which item it is for -->
       <input
         ref="fileInput"
         type="file"
         :accept="accept"
         multiple
         class="k-bunny-file-input"
+        @click.stop
         @change="onFileSelect"
       >
 
@@ -226,7 +229,8 @@ export default {
     this.sync();
     // Uploads a closed browser tab left unfinished; they show up through sync()
     this.manager.restore();
-    this.load();
+    // Uploads need the parent this section belongs to, which the section API returns
+    this.ready = this.load();
   },
 
   beforeDestroy() {
@@ -297,7 +301,8 @@ export default {
       };
     },
 
-    queueFiles(files) {
+    async queueFiles(files) {
+      await this.ready;
       const queued = this.manager.add(files, this.context());
 
       if (queued === 0) {
@@ -325,7 +330,8 @@ export default {
       }
     },
 
-    continueUpload(upload, files) {
+    async continueUpload(upload, files) {
+      await this.ready;
       const context = this.context();
 
       if (!files.some(file => this.manager.continueWith(upload.id, file, context))) {

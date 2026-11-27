@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.1.0] - 2026-11-26
+## [2.1.0] - 2026-11-27
 
 ### Added
 - Direct uploads stay visible: leaving the page or switching tabs no longer hides a running upload, the section shows it again when you come back.
@@ -15,12 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - More videos can be added while one is uploading; they join the queue.
 - The upload section's `label` and `help` can be given per language in the blueprint (`help: { en: …, de: … }`), like Kirby's own sections.
 - The upload section shows a default help text below the upload area, in English or German, in Kirby's standard help style. Set `help` in the blueprint to replace it, or `help: false` for none.
-- German Panel translation for the upload section, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages with Kirby's `translations` option.
+- German Panel translation for the upload section, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages from a plugin's `translations` extension (see README).
 
 ### Fixed
 - Clicking next to the buttons of a listed upload no longer opens the file picker.
 - A failed direct upload no longer leaves a video behind on Bunny that blocks the filename: dismissing or cancelling it deletes the video.
 - A direct upload that finishes while another view is open no longer reloads that view.
+- Repeating the last step of a direct upload no longer resets a file that was already created.
 
 ## [2.0.0] - 2026-10-29
 

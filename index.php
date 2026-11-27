@@ -444,14 +444,22 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
                     $filePath = $contentDir . '/' . $filename;
                     $metaPath = $contentDir . '/' . pathinfo($filename, PATHINFO_FILENAME) . '.' . pathinfo($filename, PATHINFO_EXTENSION) . '.txt';
 
-                    // Write placeholder video file
-                    $placeholderContent = 'BUNNY:' . $videoId;
-                    file_put_contents($filePath, $placeholderContent);
+                    // The Panel repeats this request when its answer was lost. If the file for this
+                    // video is already there, leave it: the editor may have filled in fields since.
+                    $alreadyFinalized = is_file($filePath) === true
+                        && is_file($metaPath) === true
+                        && str_contains((string)file_get_contents($metaPath), 'Bunnyvideoid: ' . $videoId);
 
-                    // Write metadata file (same format as Kirby content files)
-                    // Note: bunnydata is left empty - will be populated lazily when video is ready
-                    $metaContent = "Bunnyvideoid: {$videoId}\n\n----\n\nBunnycollectionid: {$collectionId}\n\n----\n\nBunnydata: \n\n----\n\nTemplate: bunny-video";
-                    file_put_contents($metaPath, $metaContent);
+                    if ($alreadyFinalized === false) {
+                        // Write placeholder video file
+                        $placeholderContent = 'BUNNY:' . $videoId;
+                        file_put_contents($filePath, $placeholderContent);
+
+                        // Write metadata file (same format as Kirby content files)
+                        // Note: bunnydata is left empty - will be populated lazily when video is ready
+                        $metaContent = "Bunnyvideoid: {$videoId}\n\n----\n\nBunnycollectionid: {$collectionId}\n\n----\n\nBunnydata: \n\n----\n\nTemplate: bunny-video";
+                        file_put_contents($metaPath, $metaContent);
+                    }
 
                     // Clear Kirby's cache so it picks up the new file
                     $kirby->impersonate('kirby');
