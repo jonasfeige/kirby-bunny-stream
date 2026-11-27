@@ -114,9 +114,27 @@ A video is put into its collection when it is uploaded, and it stays there. The 
 - A new page that takes over an old page's path uploads into that old collection.
 - A duplicated page uses the original's videos, in the original's collection.
 
-Playback is not affected, since videos are addressed by their ID. To find a video in the Bunny library regardless of its collection, search for its filename.
+Playback is not affected, since videos are addressed by their ID. To find a video in the Bunny library regardless of its collection, search for its filename. To bring the collections back in line with the site, see [`bunny:sync`](#tidying-up-the-library-bunnysync) below.
 
 If the Bunny library should stay easy to browse, one stable arrangement is a single page that holds all videos (its collection never changes name), with other pages selecting from it through a [picker field](#selecting-videos) instead of holding videos themselves.
+
+#### Tidying up the library: `bunny:sync`
+
+With the [Kirby CLI](https://github.com/getkirby/cli) installed in the project, one command puts every video into the collection its page belongs to now:
+
+```bash
+kirby bunny:sync           # reports what it would do, changes nothing
+kirby bunny:sync --apply   # moves the videos
+```
+
+For each video that a Kirby file points at, it compares the collection the video is in on Bunny with the collections that file could upload to today: the one from the file blueprint's `collection` option (or the default, the page's path), and the one of each direct upload section in the page's blueprint. `collectionPrefix` and queries such as `{{ page.parent.id }}` are evaluated against the site as it is now.
+
+- A video that already is in one of those collections is left alone.
+- If there is exactly one such collection, the video is moved there. A collection that this empties is removed.
+- If there are several (for example a page whose upload section uses a different collection than its file blueprint), the video is reported as unclear and left where it is.
+- A Kirby file whose video no longer exists on Bunny is reported as missing.
+
+Videos in the Bunny library that no Kirby file points at are not touched. The command only moves videos between collections; it never deletes a video. It can be run as often as you like.
 
 ## Bunny Security Settings
 

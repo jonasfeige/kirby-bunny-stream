@@ -18,11 +18,14 @@ class BunnyStreamClient
 
     private static ?self $instance = null;
 
-    public function __construct(string $apiKey, string $libraryId)
+    /**
+     * @param Client|null $http  a prepared HTTP client (tests); built from the API key otherwise
+     */
+    public function __construct(string $apiKey, string $libraryId, ?Client $http = null)
     {
         $this->apiKey = $apiKey;
         $this->libraryId = $libraryId;
-        $this->http = new Client([
+        $this->http = $http ?? new Client([
             'base_uri' => 'https://video.bunnycdn.com/',
             'headers' => [
                 'AccessKey' => $this->apiKey,
@@ -248,15 +251,53 @@ class BunnyStreamClient
         }
     }
 
+    /**
+     * All collections of the library: items with `guid`, `name`, `videoCount`, ...
+     */
+    public function listCollections(): array
+    {
+        return $this->listAll("library/{$this->libraryId}/collections", 'collections');
+    }
+
+    /**
+     * All videos of the library: items with `guid`, `title`, `collectionId`, ...
+     */
+    public function listVideos(): array
+    {
+        return $this->listAll("library/{$this->libraryId}/videos", 'videos');
+    }
+
+    /**
+     * Reads a paged Bunny list to its end, 1000 items (Bunny's maximum) per request.
+     */
+    private function listAll(string $path, string $what): array
+    {
+        $items = [];
+
+        try {
+            for ($page = 1; $page <= 1000; $page++) {
+                $response = $this->http->get($path, ['query' => ['page' => $page, 'itemsPerPage' => 1000]]);
+                $data = json_decode($response->getBody()->getContents(), true, flags: JSON_THROW_ON_ERROR);
+                $batch = $data['items'] ?? [];
+                $items = [...$items, ...$batch];
+
+                if ($batch === [] || count($items) >= ($data['totalItems'] ?? 0)) {
+                    break;
+                }
+            }
+        } catch (GuzzleException $e) {
+            throw new Exception("Failed to list {$what} on Bunny: " . $e->getMessage());
+        }
+
+        return $items;
+    }
+
     public function getOrCreateCollection(string $name): string
     {
         try {
-            // List existing collections
-            $response = $this->http->get("library/{$this->libraryId}/collections");
-            $collections = json_decode($response->getBody()->getContents(), true, flags: JSON_THROW_ON_ERROR);
-
-            // Check if collection with this name exists
-            foreach ($collections['items'] ?? [] as $collection) {
+            // Check if collection with this name exists (all pages of the list: Bunny returns
+            // 100 per request by default, a later one would otherwise be created a second time)
+            foreach ($this->listCollections() as $collection) {
                 if ($collection['name'] === $name) {
                     return $collection['guid'];
                 }

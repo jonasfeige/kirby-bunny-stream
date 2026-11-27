@@ -17,6 +17,7 @@ use Kirby\Exception\NotFoundException;
 use KirbyBunny\Stream\BunnyStreamClient;
 use KirbyBunny\Stream\BunnyStreamState;
 use KirbyBunny\Stream\BunnyVideoPreview;
+use KirbyBunny\Stream\CollectionSync;
 use KirbyBunny\Stream\ThumbnailStore;
 use KirbyBunny\Stream\VideoReferences;
 use KirbyBunny\Stream\VideoUploader;
@@ -333,6 +334,33 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
         },
     ],
 
+    // Kirby CLI (getkirby/cli): `kirby bunny:sync` reports, `kirby bunny:sync --apply` moves
+    'commands' => [
+        'bunny:sync' => [
+            'description' => 'Moves Bunny videos into the collections their pages belong to now (after renamed, moved or duplicated pages). Reports only, unless --apply is given.',
+            'args' => [
+                'apply' => [
+                    'longPrefix'  => 'apply',
+                    'description' => 'Move the videos and remove collections emptied by that',
+                    'noValue'     => true,
+                ],
+            ],
+            'command' => static function ($cli): void {
+                $apply = (bool)$cli->arg('apply');
+
+                try {
+                    $result = CollectionSync::run($cli->kirby(), $apply);
+                } catch (\Throwable $e) {
+                    $cli->error($e->getMessage());
+                    return;
+                }
+
+                foreach (CollectionSync::report($result, $apply) as $line) {
+                    $cli->out($line);
+                }
+            },
+        ],
+    ],
     'api' => [
         'routes' => [
                         [

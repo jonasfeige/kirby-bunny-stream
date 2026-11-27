@@ -53,28 +53,16 @@ class VideoUploader
      * Resolve the Bunny collection ID for a parent (Site or Page).
      * Creates the collection if it doesn't exist.
      *
-     * Default collection names:
-     * - Site files: "site" (or "{prefix}/site" with collectionPrefix config)
-     * - Page files: "{page-id}" (or "{prefix}/{page-id}" with collectionPrefix config)
-     *
      * @param \Kirby\Cms\Site|\Kirby\Cms\Page $parent
      */
     public static function resolveCollectionForParent($parent): string
     {
-        $client = BunnyStreamClient::instance();
-        $prefix = self::getCollectionPrefix($parent);
-
-        if ($parent instanceof \Kirby\Cms\Site) {
-            $name = $prefix . 'site';
-        } else {
-            $name = $prefix . $parent->id();
-        }
-
-        return $client->getOrCreateCollection($name);
+        return BunnyStreamClient::instance()->getOrCreateCollection(self::collectionName($parent, null));
     }
 
     /**
      * Resolve the Bunny collection ID with an optional custom collection setting.
+     * Creates the collection if it doesn't exist.
      *
      * @param \Kirby\Cms\Site|\Kirby\Cms\Page $parent
      * @param string|null $collectionOption Custom collection path (static string or Kirby query)
@@ -82,40 +70,48 @@ class VideoUploader
      */
     public static function resolveCollectionWithOption($parent, ?string $collectionOption): string
     {
-        // If no custom option, use default behavior
-        if (!$collectionOption) {
-            return self::resolveCollectionForParent($parent);
-        }
+        return BunnyStreamClient::instance()->getOrCreateCollection(self::collectionName($parent, $collectionOption));
+    }
 
-        $client = BunnyStreamClient::instance();
+    /**
+     * The name of the collection a parent's videos belong in. No request to Bunny.
+     *
+     * Default names:
+     * - Site files: "site" (or "{prefix}/site" with collectionPrefix config)
+     * - Page files: "{page-id}" (or "{prefix}/{page-id}" with collectionPrefix config)
+     *
+     * A custom option replaces the part after the prefix; a query that fails or resolves to
+     * nothing falls back to the default name.
+     *
+     * @param \Kirby\Cms\Site|\Kirby\Cms\Page $parent
+     * @param string|null $collectionOption Custom collection path (static string or Kirby query)
+     */
+    public static function collectionName($parent, ?string $collectionOption): string
+    {
         $prefix = self::getCollectionPrefix($parent);
+        $default = $prefix . ($parent instanceof \Kirby\Cms\Site ? 'site' : $parent->id());
 
-        // Check if it's a query (contains {{ }})
-        if (preg_match('/\{\{\s*(.+?)\s*\}\}/', $collectionOption, $matches)) {
-            $query = trim($matches[1]);
-
-            try {
-                $resolved = Query::factory($query)->resolve([
-                    'page' => $parent instanceof \Kirby\Cms\Page ? $parent : null,
-                    'site' => site(),
-                    'kirby' => kirby(),
-                ]);
-
-                if ($resolved) {
-                    $name = $prefix . Str::slug((string)$resolved);
-                    return $client->getOrCreateCollection($name);
-                }
-            } catch (\Exception $e) {
-                // Fall back to default on query error
-            }
-        } else {
-            // Static string - use directly
-            $name = $prefix . Str::slug($collectionOption);
-            return $client->getOrCreateCollection($name);
+        if (!$collectionOption) {
+            return $default;
         }
 
-        // Fallback to default behavior
-        return self::resolveCollectionForParent($parent);
+        // Static string - use directly
+        if (!preg_match('/\{\{\s*(.+?)\s*\}\}/', $collectionOption, $matches)) {
+            return $prefix . Str::slug($collectionOption);
+        }
+
+        try {
+            $resolved = Query::factory(trim($matches[1]))->resolve([
+                'page' => $parent instanceof \Kirby\Cms\Page ? $parent : null,
+                'site' => site(),
+                'kirby' => kirby(),
+            ]);
+        } catch (\Exception $e) {
+            // Fall back to default on query error
+            return $default;
+        }
+
+        return $resolved ? $prefix . Str::slug((string)$resolved) : $default;
     }
 
     /**
