@@ -139,6 +139,8 @@ For each video that a Kirby file points at, it compares the collection the video
 
 Videos in the Bunny library that no Kirby file points at are not touched. The command only moves videos between collections; it never deletes a video. It can be run as often as you like.
 
+Bunny's lists take a few seconds to reflect a move. The command waits for that before it removes an emptied collection, and a second run started within seconds of the first can still report the previous state.
+
 ## Bunny Security Settings
 
 The plugin fetches video thumbnails directly from Bunny's CDN. Depending on your Bunny library's security settings, you may need to configure access.

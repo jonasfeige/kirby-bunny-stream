@@ -22,8 +22,14 @@ final class CollectionSync
 {
     public const UPLOAD_TYPE = 'bunny-video-upload';
 
+    /** How often, and how many seconds apart, an emptied collection is checked before it is given up on */
+    private const CHECKS = 5;
+    private const WAIT = 3;
+
     /**
      * @param bool $apply  false: only report what would be done
+     * @param callable(int $seconds): void|null $wait  pauses between checks of an emptied
+     *   collection (see removeEmpty()); sleeps by default
      * @return array{videos: list<array<string, mixed>>, removedCollections: list<string>}
      *   One entry per Bunny video that Kirby files point at, with `videoId`, `files` (file
      *   ids), `status`, `from` (current collection name or null), `to` and `candidates`:
@@ -32,7 +38,7 @@ final class CollectionSync
      *   - ambiguous: could belong to several collections (`candidates`), left where it is
      *   - missing:   the video no longer exists on Bunny
      */
-    public static function run(App $kirby, bool $apply = false): array
+    public static function run(App $kirby, bool $apply = false, ?callable $wait = null): array
     {
         $client = BunnyStreamClient::instance();
 
@@ -48,6 +54,7 @@ final class CollectionSync
 
         $videos = [];
         $emptied = [];
+        $filled = [];
 
         foreach (self::filesByVideo($kirby) as $videoId => $files) {
             $entry = [
@@ -90,6 +97,7 @@ final class CollectionSync
                         $client->updateVideo((string)$videoId, ['collectionId' => $targetId]);
                         self::store($files, $targetId);
                         $entry['status'] = 'moved';
+                        $filled[$targetId] = true;
 
                         if ($currentId !== null) {
                             $emptied[$currentId] = true;
@@ -106,7 +114,7 @@ final class CollectionSync
 
         return [
             'videos'             => $videos,
-            'removedCollections' => $emptied === [] ? [] : self::removeEmpty($client, array_keys($emptied)),
+            'removedCollections' => $emptied === [] ? [] : self::removeEmpty($client, array_keys(array_diff_key($emptied, $filled)), $wait ?? 'sleep'),
         ];
     }
 
@@ -262,24 +270,42 @@ final class CollectionSync
 
     /**
      * Deletes the collections the sync has emptied. Deleting a collection on Bunny deletes
-     * the videos in it, so the fresh list must show it without videos or live streams.
+     * the videos in it, and Bunny's video list lags a few seconds behind a move. So a
+     * collection is only deleted when no video was moved into it in this run (the caller
+     * leaves those out), its count is zero and its video list is empty. A lagging list still
+     * shows the videos that left, which keeps the collection: the harmless direction. The
+     * check is repeated a few times, WAIT seconds apart, until the list has caught up.
      *
      * @param list<string> $collectionIds
+     * @param callable(int $seconds): void $wait
      * @return list<string> names of the deleted collections
      */
-    private static function removeEmpty(BunnyStreamClient $client, array $collectionIds): array
+    private static function removeEmpty(BunnyStreamClient $client, array $collectionIds, callable $wait): array
     {
         $removed = [];
+        $pending = array_fill_keys($collectionIds, true);
 
         try {
-            foreach ($client->listCollections() as $collection) {
-                if (
-                    in_array($collection['guid'], $collectionIds, true)
-                    && ($collection['videoCount'] ?? 1) === 0
-                    && ($collection['liveStreamCount'] ?? 0) === 0
-                ) {
-                    $client->deleteCollection($collection['guid']);
-                    $removed[] = $collection['name'];
+            for ($attempt = 1; $pending !== [] && $attempt <= self::CHECKS; $attempt++) {
+                if ($attempt > 1) {
+                    $wait(self::WAIT);
+                }
+
+                foreach ($client->listCollections() as $collection) {
+                    $id = $collection['guid'];
+
+                    if (isset($pending[$id]) === false) {
+                        continue;
+                    }
+
+                    if (($collection['videoCount'] ?? 1) !== 0 || ($collection['liveStreamCount'] ?? 0) !== 0) {
+                        // Still holds something that is not ours to move
+                        unset($pending[$id]);
+                    } elseif ($client->listVideos($id) === []) {
+                        $client->deleteCollection($id);
+                        $removed[] = $collection['name'];
+                        unset($pending[$id]);
+                    }
                 }
             }
         } catch (Throwable) {

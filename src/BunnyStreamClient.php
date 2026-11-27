@@ -260,23 +260,28 @@ class BunnyStreamClient
     }
 
     /**
-     * All videos of the library: items with `guid`, `title`, `collectionId`, ...
+     * All videos of the library, or of one collection: items with `guid`, `title`,
+     * `collectionId`, ...
      */
-    public function listVideos(): array
+    public function listVideos(?string $collectionId = null): array
     {
-        return $this->listAll("library/{$this->libraryId}/videos", 'videos');
+        return $this->listAll(
+            "library/{$this->libraryId}/videos",
+            'videos',
+            $collectionId !== null ? ['collection' => $collectionId] : []
+        );
     }
 
     /**
      * Reads a paged Bunny list to its end, 1000 items (Bunny's maximum) per request.
      */
-    private function listAll(string $path, string $what): array
+    private function listAll(string $path, string $what, array $query = []): array
     {
         $items = [];
 
         try {
             for ($page = 1; $page <= 1000; $page++) {
-                $response = $this->http->get($path, ['query' => ['page' => $page, 'itemsPerPage' => 1000]]);
+                $response = $this->http->get($path, ['query' => $query + ['page' => $page, 'itemsPerPage' => 1000]]);
                 $data = json_decode($response->getBody()->getContents(), true, flags: JSON_THROW_ON_ERROR);
                 $batch = $data['items'] ?? [];
                 $items = [...$items, ...$batch];
