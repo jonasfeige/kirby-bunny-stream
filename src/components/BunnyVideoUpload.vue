@@ -405,6 +405,11 @@ export default {
   color: var(--color-text);
 }
 
+/* Same weight as Kirby's section and field labels */
+.k-bunny-upload-text strong {
+  font-weight: var(--font-semi);
+}
+
 .k-bunny-upload-text span {
   color: var(--color-text-dimmed);
 }
