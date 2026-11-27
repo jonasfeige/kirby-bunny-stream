@@ -187,3 +187,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic video deletion from Bunny when file is deleted
 - Video title sync on file rename
 - Video replacement support
+- Deleting a duplicated page no longer deletes the original's videos on Bunny. A duplicate shares its videos with the original; a video is now deleted on Bunny only when the last Kirby file that uses it is deleted or has its video replaced. With `storeThumbnails`, the duplicate uses its own copy of the thumbnail, and deleting it leaves the original's thumbnail in place.
+- Upload field: the prompt text has a normal line height, a file's size is shown once while it uploads, and long file names wrap onto a second line before they are cut off.

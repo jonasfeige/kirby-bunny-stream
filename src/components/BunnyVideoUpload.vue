@@ -43,8 +43,9 @@
           @drop.prevent.stop="onItemDrop(upload, $event)"
         >
           <div class="k-bunny-upload-item-info">
-            <span class="k-bunny-upload-item-name">{{ upload.filename }}</span>
-            <span class="k-bunny-upload-item-size">{{ formatSize(upload.size) }}</span>
+            <span class="k-bunny-upload-item-name" :title="upload.filename">{{ upload.filename }}</span>
+            <!-- While uploading, the progress line below already shows the size -->
+            <span v-if="upload.status !== 'uploading'" class="k-bunny-upload-item-size">{{ formatSize(upload.size) }}</span>
           </div>
 
           <!-- Progress bar -->
@@ -377,6 +378,7 @@ export default {
 
 .k-bunny-upload-text {
   font-size: var(--text-sm);
+  line-height: var(--leading-normal);
   color: var(--color-text);
 }
 
@@ -425,7 +427,7 @@ export default {
 .k-bunny-upload-item-info {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   margin-bottom: var(--spacing-2);
   padding-right: calc(3.5rem + var(--spacing-3));
 }
@@ -433,9 +435,13 @@ export default {
 .k-bunny-upload-item-name {
   font-size: var(--text-sm);
   color: var(--color-gray-900);
+  line-height: var(--leading-snug);
+  /* Long names wrap onto a second line before they are cut off */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .k-bunny-upload-item-size {

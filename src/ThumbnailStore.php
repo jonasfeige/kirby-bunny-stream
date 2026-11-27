@@ -51,7 +51,11 @@ final class ThumbnailStore
 
         $thumb = $video->content()->bunnythumbnail()->toFile();
 
-        return $thumb?->exists() && $thumb->template() === self::TEMPLATE ? $thumb : null;
+        // Same parent only: on a duplicated page the copied link still names the original's
+        // thumbnail, which is not this video's to use or delete
+        return $thumb?->exists() && $thumb->template() === self::TEMPLATE && $thumb->parent()->is($video->parent())
+            ? $thumb
+            : null;
     }
 
     /**
@@ -141,8 +145,14 @@ final class ThumbnailStore
             // The parent's files collection may predate the file, so build it directly
             $file = $parent->file($filename) ?? new File(['filename' => $filename, 'parent' => $parent]);
 
-            $ours = $file->template() === self::TEMPLATE
-                && $file->content()->bunnyvideo()->value() === $video->uuid()->toString();
+            // On a duplicated page the copied thumbnail still points back at the original video,
+            // a file of another parent: it belongs to the video of that name here
+            $owner = $file->content()->bunnyvideo()->toFile();
+
+            $ours = $file->template() === self::TEMPLATE && (
+                $file->content()->bunnyvideo()->value() === $video->uuid()->toString()
+                || ($owner !== null && $owner->parent()->is($parent) === false)
+            );
         } catch (Throwable) {
             return null;
         }

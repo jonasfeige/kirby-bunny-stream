@@ -19,6 +19,7 @@ use KirbyBunny\Stream\BunnyStreamState;
 use KirbyBunny\Stream\BunnyVideoPreview;
 use KirbyBunny\Stream\BunnyVideoUploadField;
 use KirbyBunny\Stream\ThumbnailStore;
+use KirbyBunny\Stream\VideoReferences;
 use KirbyBunny\Stream\VideoUploader;
 
 /**
@@ -571,6 +572,12 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
                 return;
             }
 
+            // A duplicated page shares its videos with the original: the video stays on Bunny
+            // until the last file that uses it is deleted
+            if (VideoReferences::usedElsewhere($file, $videoId)) {
+                return;
+            }
+
             $client = BunnyStreamClient::instance();
 
             // Attempt to delete video from Bunny
@@ -658,8 +665,8 @@ Kirby::plugin('jonasfeige/kirby-bunny-stream', [
 
             BunnyStreamState::$processing = false;
 
-            // Delete old video from Bunny
-            if ($oldVideoId) {
+            // Delete old video from Bunny, unless another file (a duplicated page) still uses it
+            if ($oldVideoId && VideoReferences::usedElsewhere($newFile, $oldVideoId) === false) {
                 try {
                     BunnyStreamClient::instance()->delete($oldVideoId);
                 } catch (\Exception $e) {

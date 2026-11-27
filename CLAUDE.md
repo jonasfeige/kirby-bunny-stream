@@ -113,6 +113,7 @@ src/
   BunnyVideoPreview.php       # Panel file preview (accepts, props, details)
   BunnyVideoUploadField.php   # Direct upload field (DisplayField; props for the Vue component)
   VideoUploader.php           # Upload logic, collection resolution
+  VideoReferences.php         # Whether another Kirby file uses the same Bunny video (duplicated pages); asked before every Bunny delete
   components/
     BunnyVideoPreview.vue     # Vue component for Panel preview
     BunnyVideoUpload.vue      # Vue component for the direct TUS upload field (view only)
