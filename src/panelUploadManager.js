@@ -1,5 +1,6 @@
 import * as tus from 'tus-js-client';
 import { createUploadManager } from './uploadManager.js';
+import { createLiveness } from './uploadLiveness.js';
 
 /**
  * The one upload manager of this Panel session, wired to the Panel and tus-js-client.
@@ -17,30 +18,13 @@ const storage = {
   removeItem: key => window.localStorage.removeItem(key)
 };
 
-// Web Locks tell an upload that is running in another tab from one a closed tab left
-// behind: the browser releases a tab's locks when the tab goes away. Only available in a
-// secure context (https or localhost); without it every stored upload counts as left behind.
-const locks = {
-  hold(name) {
-    if (!navigator.locks) {
-      return () => {};
-    }
-
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    navigator.locks.request(name, () => released).catch(() => {});
-    return release;
-  },
-
-  async held() {
-    if (!navigator.locks) {
-      return [];
-    }
-
-    const state = await navigator.locks.query();
-    return state.held.map(lock => lock.name);
-  }
-};
+// Which uploads are alive in some browser tab, so that a second tab does not take a running
+// upload for an interrupted one. See uploadLiveness.js.
+const locks = createLiveness({
+  locks: navigator.locks,
+  Channel: window.BroadcastChannel,
+  wait: ms => new Promise(resolve => setTimeout(resolve, ms))
+});
 
 export function getUploadManager() {
   if (manager === null) {
