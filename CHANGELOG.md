@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.2.0] - 2026-11-27
 
 ### Added
 - `kirby bunny:sync` (needs the Kirby CLI): moves videos into the collections their pages belong to now, after pages were renamed, moved or duplicated or the collection settings changed. It only reports unless `--apply` is given, removes collections it has emptied, leaves videos alone whose collection is not clear (on a page that only offers the direct upload, the upload area's collection is the one that counts), and lists Kirby files whose video no longer exists on Bunny.
