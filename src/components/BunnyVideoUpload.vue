@@ -1,5 +1,5 @@
 <template>
-  <k-section :label="label || $t('bunny-stream.upload.label')" class="k-bunny-video-upload-section">
+  <k-section :label="displayLabel" class="k-bunny-video-upload-section">
     <!-- Upload zone -->
     <div
       class="k-bunny-upload-zone"
@@ -138,7 +138,7 @@
         <div class="k-bunny-upload-text">
           <strong>{{ $t('bunny-stream.upload.drop') }}</strong> <span>{{ $t('bunny-stream.upload.browse') }}</span>
         </div>
-        <div v-if="help" class="k-bunny-upload-help">{{ help }}</div>
+        <div v-if="displayHelp" class="k-bunny-upload-help">{{ displayHelp }}</div>
       </div>
     </div>
   </k-section>
@@ -150,12 +150,14 @@ import { getUploadManager } from '../panelUploadManager.js';
 export default {
   props: {
     // Props from blueprint
+    // Label and help as written in the blueprint: a text, or one text per language.
+    // The section API returns them resolved for the Panel language, see load().
     label: {
-      type: String,
+      type: [String, Object],
       default: null
     },
     help: {
-      type: String,
+      type: [String, Object],
       default: null
     },
     accept: {
@@ -185,6 +187,10 @@ export default {
       continuing: null,
       // Plain snapshots from the upload manager, which owns the queue and outlives this section
       uploads: [],
+      // Label and help in the Panel language, loaded from the section API
+      loaded: false,
+      loadedLabel: null,
+      loadedHelp: null,
       // Data loaded from section API
       parentType: 'page',
       parentId: null,
@@ -196,6 +202,21 @@ export default {
 
   computed: {
     // Which of the manager's uploads belong to this section
+    // Until the section API has answered, show the blueprint's text if it is a plain one
+    displayLabel() {
+      if (this.loaded) {
+        return this.loadedLabel;
+      }
+      return typeof this.label === 'string' ? this.label : this.$t('bunny-stream.upload.label');
+    },
+
+    displayHelp() {
+      if (this.loaded) {
+        return this.loadedHelp;
+      }
+      return typeof this.help === 'string' ? this.help : null;
+    },
+
     scope() {
       return `${this.parent}:${this.name}`;
     }
@@ -222,6 +243,9 @@ export default {
         this.parentId = response.parentId ?? null;
         this.apiEndpoint = response.apiEndpoint ?? 'bunny-stream';
         this.collectionOption = response.collection ?? null;
+        this.loadedLabel = response.label ?? this.$t('bunny-stream.upload.label');
+        this.loadedHelp = response.help ?? null;
+        this.loaded = true;
       } catch (error) {
         console.error('Failed to load section data:', error);
       }

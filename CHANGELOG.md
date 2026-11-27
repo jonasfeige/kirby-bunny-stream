@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Direct uploads can be continued after the browser tab was closed or reloaded: the section lists them as interrupted, adding the same file again continues from the last uploaded byte, dismissing deletes the video on Bunny. Same browser, within six hours.
 - The browser asks for confirmation before a reload or close would interrupt running uploads.
 - More videos can be added while one is uploading; they join the queue.
+- The upload section's `label` and `help` can be given per language in the blueprint (`help: { en: …, de: … }`), like Kirby's own sections.
 - German Panel translation for the upload section, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages with Kirby's `translations` option.
 
 ### Fixed

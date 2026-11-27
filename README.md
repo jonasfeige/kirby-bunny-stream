@@ -391,6 +391,19 @@ The plugin includes a custom Panel file preview that shows:
 
 The upload section, the video preview and the upload error messages follow the Panel language of the logged-in user. English and German are included (`translations/en.json`, `translations/de.json`).
 
+The section's `label` and `help` come from your blueprint. Like Kirby's own sections they take one text per language:
+
+```yaml
+videoUpload:
+  type: bunny-video-upload
+  label:
+    en: Video upload
+    de: Video-Upload
+  help:
+    en: Files up to 10 GB.
+    de: Dateien bis 10 GB.
+```
+
 To change a text or add another language, register the keys in a small plugin of your own:
 
 ```php

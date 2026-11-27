@@ -2,13 +2,19 @@
 
 declare(strict_types=1);
 
+use Kirby\Toolkit\I18n;
+
 return [
     'props' => [
-        'label' => function ($label = 'Upload Video') {
-            return $label;
+        // Like Kirby's own sections, label and help take a plain text, a translation key or
+        // one text per language (`help: { en: ..., de: ... }`), shown in the Panel language
+        'label' => function ($label = null) {
+            return $label === null
+                ? I18n::translate('bunny-stream.upload.label', 'Upload Video')
+                : I18n::translate($label, $label);
         },
         'help' => function ($help = null) {
-            return $help;
+            return $help === null ? null : I18n::translate($help, $help);
         },
         'accept' => function ($accept = 'video/*') {
             return $accept;
