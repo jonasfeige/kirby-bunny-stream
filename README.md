@@ -416,7 +416,7 @@ The plugin includes a custom Panel file preview that shows:
 
 The upload field, the video preview and the upload error messages follow the Panel language of the logged-in user. English and German are included (`translations/en.json`, `translations/de.json`).
 
-Without a `help` in the blueprint, the field shows the plugin's own short explanation in the Panel language; `help: false` shows none.
+The field's `label` and `help` come from your blueprint and can be given per language (`help: { en: …, de: … }`), as for any Kirby field. Without a `help` there is none.
 
 To change a text or add another language, register the keys in a small plugin of your own. For changing an existing English or German text, that plugin's folder name must sort after `kirby-bunny-stream` (Kirby loads plugins alphabetically and the later one wins); a new language works with any name:
 

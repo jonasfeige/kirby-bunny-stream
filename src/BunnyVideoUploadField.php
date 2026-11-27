@@ -7,7 +7,6 @@ namespace KirbyBunny\Stream;
 use Kirby\Cms\Site;
 use Kirby\Form\Field\DisplayField;
 use Kirby\Reflection\Attributes\Prop;
-use Kirby\Toolkit\HtmlString;
 
 /**
  * Direct upload field: the browser sends videos straight to Bunny via TUS, so PHP upload
@@ -38,21 +37,6 @@ class BunnyVideoUploadField extends DisplayField
         }
 
         return parent::label();
-    }
-
-    /**
-     * Without a help text in the blueprint the plugin's own explains what happens to the
-     * video, in the Panel language. `help: false` shows none.
-     */
-    public function help(): HtmlString|null
-    {
-        if ($this->help === null || $this->help === []) {
-            return new HtmlString($this->kirby()->kirbytext(
-                \Kirby\Toolkit\I18n::translate('bunny-stream.upload.help')
-            ));
-        }
-
-        return parent::help();
     }
 
     public function props(): array
