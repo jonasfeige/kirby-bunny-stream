@@ -397,8 +397,10 @@ export default {
   gap: var(--spacing-2);
 }
 
+/* Like Kirby's own list items: a card that stands out from the zone, hovered or not */
 .k-bunny-upload-item {
-  background: var(--color-gray-100);
+  background: var(--item-color-back);
+  box-shadow: var(--shadow);
   border-radius: var(--rounded-sm);
   padding: var(--spacing-3);
   position: relative;
@@ -409,7 +411,7 @@ export default {
 }
 
 .k-bunny-upload-item.is-interrupted:not(.is-expired):hover {
-  background: var(--color-gray-200);
+  box-shadow: var(--shadow-md);
 }
 
 .k-bunny-upload-item.is-complete {
