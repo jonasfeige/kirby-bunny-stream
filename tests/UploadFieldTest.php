@@ -55,6 +55,34 @@ class UploadFieldTest extends TestCase
         $this->assertNull($props['parentId']);
     }
 
+    public function testDefaultHelpIsTranslated(): void
+    {
+        $app = $this->app();
+        $field = fn () => new BunnyVideoUploadField(model: $app->page('test'), name: 'upload');
+
+        $app->setCurrentTranslation('en');
+        $this->assertStringStartsWith('<p>Uploads directly to Bunny Stream', (string)$field()->props()['help']);
+
+        $app->setCurrentTranslation('de');
+        $this->assertStringStartsWith('<p>Lädt direkt zu Bunny Stream hoch', (string)$field()->props()['help']);
+    }
+
+    public function testHelpFromTheBlueprintReplacesTheDefault(): void
+    {
+        $app = $this->app();
+        $props = (new BunnyVideoUploadField(model: $app->page('test'), name: 'upload', help: 'Up to **10 GB**'))->props();
+
+        $this->assertSame('<p>Up to <strong>10 GB</strong></p>', (string)$props['help']);
+    }
+
+    public function testHelpCanBeSwitchedOff(): void
+    {
+        $app = $this->app();
+        $props = (new BunnyVideoUploadField(model: $app->page('test'), name: 'upload', help: false))->props();
+
+        $this->assertNull($props['help']);
+    }
+
     public function testResolvesFromItsTypeName(): void
     {
         $this->app();

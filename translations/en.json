@@ -29,6 +29,7 @@
   "bunny-stream.upload.expired": "Interrupted. Too old to continue: dismiss it, then upload the file again.",
   "bunny-stream.upload.failed": "Upload of {filename} failed: {error}",
   "bunny-stream.upload.finalizing": "Finalizing…",
+  "bunny-stream.upload.help": "Uploads directly to Bunny Stream, so large files are fine. The video appears in the file list once uploaded. Encoding takes a few minutes; after that it can be selected and used.",
   "bunny-stream.upload.initializing": "Initializing…",
   "bunny-stream.upload.interrupted": "Interrupted at {percent}%. Click here or drop the same file here to continue.",
   "bunny-stream.upload.label": "Upload Video",

@@ -29,6 +29,7 @@
   "bunny-stream.upload.expired": "Unterbrochen. Zu alt zum Fortsetzen: verwerfen und die Datei erneut hochladen.",
   "bunny-stream.upload.failed": "Upload von {filename} fehlgeschlagen: {error}",
   "bunny-stream.upload.finalizing": "Wird abgeschlossen …",
+  "bunny-stream.upload.help": "Lädt direkt zu Bunny Stream hoch, auch große Dateien sind kein Problem. Das Video erscheint nach dem Upload in der Dateiliste. Die Kodierung dauert einige Minuten, danach kann es ausgewählt und verwendet werden.",
   "bunny-stream.upload.initializing": "Wird vorbereitet …",
   "bunny-stream.upload.interrupted": "Bei {percent} % unterbrochen. Hier klicken oder dieselbe Datei hier ablegen, um fortzufahren.",
   "bunny-stream.upload.label": "Video hochladen",
