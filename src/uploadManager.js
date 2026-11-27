@@ -145,6 +145,7 @@ export function createUploadManager(deps) {
       credentials: null,
       uploadUrl: null,
       transferred: false,
+      connectionLost: false,
       videoId: null,
       collectionId: null,
       context: null,
@@ -152,6 +153,13 @@ export function createUploadManager(deps) {
       release: null
     }, values);
   }
+
+  // Back online: continue the uploads that only failed because the connection was lost
+  deps.win.addEventListener('online', () => {
+    items
+      .filter(item => item.status === 'error' && item.stage === 'upload' && item.connectionLost)
+      .forEach(item => api.retry(item.id));
+  });
 
   function find(id) {
     return items.find(item => item.id === id);
@@ -299,7 +307,20 @@ export function createUploadManager(deps) {
         if (item.cancelled) {
           return;
         }
-        fail(item, 'upload', error, deps.t('bunny-stream.upload.error.transfer'));
+
+        // tus-js-client's messages are long and technical: say what happened instead.
+        // A request without an answer is a lost connection, which can simply continue.
+        const response = error && error.originalResponse;
+        item.connectionLost = Boolean(error && error.originalRequest && !response);
+
+        let message = deps.t('bunny-stream.upload.error.transfer');
+        if (item.connectionLost) {
+          message = deps.t('bunny-stream.upload.error.connection');
+        } else if (response) {
+          message = deps.t('bunny-stream.upload.error.server', { status: response.getStatus() });
+        }
+
+        fail(item, 'upload', { message }, message);
         processQueue();
       },
       onProgress: (bytesUploaded, bytesTotal) => {
@@ -381,7 +402,7 @@ export function createUploadManager(deps) {
     processQueue();
   }
 
-  return {
+  const api = {
     /**
      * Queues the video files among `files` and returns how many were queued.
      * context: { scope, apiEndpoint, parentType, parentId, collection }
@@ -582,4 +603,6 @@ export function createUploadManager(deps) {
       }
     }
   };
+
+  return api;
 }

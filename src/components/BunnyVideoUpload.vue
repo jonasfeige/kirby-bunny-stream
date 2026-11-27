@@ -422,20 +422,12 @@ export default {
   box-shadow: var(--shadow-md);
 }
 
-.k-bunny-upload-item.is-complete {
-  background: var(--color-green-200);
-}
-
-.k-bunny-upload-item.is-error {
-  background: var(--color-red-200);
-}
-
 .k-bunny-upload-item-info {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: var(--spacing-2);
-  padding-right: var(--spacing-12);
+  padding-right: calc(3.5rem + var(--spacing-3));
 }
 
 .k-bunny-upload-item-name {
@@ -476,7 +468,8 @@ export default {
 /* Status indicators */
 .k-bunny-upload-status {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  line-height: 1.4;
   gap: var(--spacing-1);
   font-size: var(--text-xs);
   color: var(--color-gray-600);
@@ -485,6 +478,7 @@ export default {
 .k-bunny-upload-status svg {
   width: 1rem;
   height: 1rem;
+  flex-shrink: 0;
 }
 
 .k-bunny-upload-status.is-success {
@@ -505,12 +499,12 @@ export default {
   top: var(--spacing-3);
   right: var(--spacing-3);
   display: flex;
-  gap: var(--spacing-1);
+  gap: var(--spacing-2);
 }
 
 .k-bunny-upload-action {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
   border: none;
   background: transparent;
@@ -519,11 +513,11 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-gray-500);
+  color: var(--color-text-dimmed);
 }
 
 .k-bunny-upload-action:hover {
-  color: var(--color-gray-900);
+  color: var(--color-text);
 }
 
 .k-bunny-upload-action.is-negative:hover {
