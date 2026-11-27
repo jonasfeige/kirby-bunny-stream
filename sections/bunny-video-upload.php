@@ -13,16 +13,9 @@ return [
                 ? I18n::translate('bunny-stream.upload.label', 'Upload Video')
                 : I18n::translate($label, $label);
         },
-        // Without a help text the plugin's own explains what happens to the video;
-        // `help: false` shows none
+        // No help unless the blueprint sets one (`help: false` also means none)
         'help' => function ($help = null) {
-            if ($help === false) {
-                return null;
-            }
-
-            return $help === null
-                ? I18n::translate('bunny-stream.upload.help')
-                : I18n::translate($help, $help);
+            return $help === null || $help === false ? null : I18n::translate($help, $help);
         },
         'accept' => function ($accept = 'video/*') {
             return $accept;

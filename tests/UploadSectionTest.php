@@ -56,10 +56,10 @@ class UploadSectionTest extends TestCase
         $this->assertSame('<p>Bis zu 10 GB</p>', $this->section($props, 'de')['help']);
     }
 
-    public function testDefaultHelpIsTranslated(): void
+    public function testThereIsNoHelpUnlessTheBlueprintSetsOne(): void
     {
-        $this->assertStringStartsWith('<p>Uploads directly to Bunny Stream', $this->section([], 'en')['help']);
-        $this->assertStringStartsWith('<p>Lädt direkt zu Bunny Stream hoch', $this->section([], 'de')['help']);
+        $this->assertNull($this->section([], 'en')['help']);
+        $this->assertNull($this->section([], 'de')['help']);
     }
 
     public function testHelpCanBeSwitchedOff(): void
