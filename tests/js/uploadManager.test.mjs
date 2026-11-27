@@ -671,3 +671,61 @@ test('coming back online does not retry an upload Bunny rejected', async () => {
   assert.equal(m.list('s1')[0].status, 'error');
   assert.equal(tusUploads.length, 1);
 });
+
+// --- Bunny keeps an upload locked for a while after its connection died (status 423) ---
+
+test('a locked upload waits and tries again by itself, without an error notification', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(serverError(423));
+  assert.equal(m.list('s1')[0].status, 'error');
+  assert.equal(m.list('s1')[0].error, EN['bunny-stream.upload.error.locked']);
+  assert.deepEqual(notes, []);
+  assert.equal(scheduled.at(-1)[1], 30000);
+
+  scheduled.pop()[0](); await tick();
+  assert.equal(m.list('s1')[0].status, 'uploading');
+  assert.equal(tusUploads[1].options.uploadUrl, 'https://tus.example/files/0');
+});
+
+test('after five waits a locked upload stays failed and says so', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  for (let i = 0; i < 5; i++) {
+    tusUploads.at(-1).options.onError(serverError(423));
+    scheduled.pop()[0](); await tick();
+  }
+  const before = scheduled.length;
+  tusUploads.at(-1).options.onError(serverError(423));
+  assert.equal(m.list('s1')[0].error, 'Bunny did not accept the upload (status 423).');
+  assert.equal(notes.length, 1);
+  assert.equal(scheduled.length, before);
+});
+
+test('progress resets the count of locked waits', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  for (let i = 0; i < 5; i++) {
+    tusUploads.at(-1).options.onError(serverError(423));
+    scheduled.pop()[0](); await tick();
+  }
+  tusUploads.at(-1).options.onChunkComplete(10, 10, 100);
+  tusUploads.at(-1).options.onError(serverError(423));
+  assert.equal(m.list('s1')[0].error, EN['bunny-stream.upload.error.locked']);
+});
+
+test('a manual retry during the wait is not repeated by the timer', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(serverError(423));
+  m.retry(m.list('s1')[0].id); await tick();
+  assert.equal(tusUploads.length, 2);
+  scheduled.pop()[0](); await tick();
+  assert.equal(tusUploads.length, 2);
+  assert.equal(m.list('s1')[0].status, 'uploading');
+});
+
+test('a dismissed locked upload is not retried by the timer', async () => {
+  m.add([video('a.mp4')], ctx); await tick();
+  tusUploads[0].options.onError(serverError(423));
+  await m.dismiss(m.list('s1')[0].id);
+  scheduled.pop()[0](); await tick();
+  assert.equal(tusUploads.length, 1);
+  assert.deepEqual(m.list('s1'), []);
+});

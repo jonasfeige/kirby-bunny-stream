@@ -26,6 +26,7 @@
   "bunny-stream.upload.error.finalize": "Die Datei konnte nicht angelegt werden",
   "bunny-stream.upload.error.init": "Der Upload konnte nicht vorbereitet werden",
   "bunny-stream.upload.error.interrupted": "Unterbrochen, bevor die Datei angelegt wurde",
+  "bunny-stream.upload.error.locked": "Bunny schließt noch die unterbrochene Verbindung. Gleich wird es erneut versucht.",
   "bunny-stream.upload.error.server": "Bunny hat den Upload nicht angenommen (Status {status}).",
   "bunny-stream.upload.error.transfer": "Upload fehlgeschlagen",
   "bunny-stream.upload.expired": "Unterbrochen. Zu alt zum Fortsetzen: verwerfen und die Datei erneut hochladen.",
