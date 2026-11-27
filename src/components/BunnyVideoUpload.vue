@@ -357,14 +357,14 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--spacing-2);
+  gap: var(--spacing-3);
   text-align: center;
 }
 
 .k-bunny-upload-icon {
   width: 2rem;
   height: 2rem;
-  color: var(--color-gray-500);
+  color: var(--color-text-dimmed);
 }
 
 .k-bunny-upload-icon svg {
@@ -374,11 +374,11 @@ export default {
 
 .k-bunny-upload-text {
   font-size: var(--text-sm);
-  color: var(--color-gray-700);
+  color: var(--color-text);
 }
 
 .k-bunny-upload-text span {
-  color: var(--color-gray-500);
+  color: var(--color-text-dimmed);
 }
 
 /* The prompt below listed uploads: smaller, without the icon */
