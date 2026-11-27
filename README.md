@@ -391,7 +391,7 @@ The plugin includes a custom Panel file preview that shows:
 
 The upload section, the video preview and the upload error messages follow the Panel language of the logged-in user. English and German are included (`translations/en.json`, `translations/de.json`).
 
-To change a text or add another language, set the keys in your own translations, for example in `site/languages/fr.php` or a small plugin:
+To change a text or add another language, register the keys in a small plugin of your own:
 
 ```php
 Kirby::plugin('my/bunny-translations', [
