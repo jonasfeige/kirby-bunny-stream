@@ -2,6 +2,8 @@
 
 A Kirby CMS plugin for seamless video hosting via [Bunny Stream](https://bunny.net/stream/).
 
+> **Please note:** Almost all of this plugin's code was written by an AI under my direction. A lot of care went into making it behave like a regular Kirby plugin but please judge it with this in mind and test it before you rely on it. Issues, corrections and reviews from more experienced developers are very welcome.
+
 ## Features
 
 - **Automatic upload** – Videos are uploaded to Bunny Stream when added to the Panel
@@ -14,8 +16,17 @@ A Kirby CMS plugin for seamless video hosting via [Bunny Stream](https://bunny.n
 
 ## Requirements
 
-- Kirby 5.0+
-- PHP 8.1+
+This is version 2.x of the plugin, for Kirby 5 and PHP 8.1 or newer. It does not run on Kirby 6; Kirby 6 sites use version 3.x.
+
+| Plugin version | Kirby | PHP  | Branch                                                              |
+| -------------- | ----- | ---- | ------------------------------------------------------------------- |
+| 3.x            | 6     | 8.3+ | [`main`](https://github.com/jonasfeige/kirby-bunny-stream/tree/main) |
+| 2.x            | 5     | 8.1+ | [`2.x`](https://github.com/jonasfeige/kirby-bunny-stream/tree/2.x)   |
+
+Both versions offer the same features. The one difference in use is the direct upload: Kirby 6 no longer supports custom sections, so `bunny-video-upload` is a section in 2.x and a field in 3.x.
+
+- On Kirby 5, require the 2.x releases: `composer require jonasfeige/kirby-bunny-stream:^2.0`.
+- On Kirby 6, use 3.x. Its documentation is the [README on the `main` branch](https://github.com/jonasfeige/kirby-bunny-stream/tree/main#readme), which also describes [upgrading from 2.x](https://github.com/jonasfeige/kirby-bunny-stream/tree/main#upgrading-from-2x-kirby-5).
 
 ## Installation
 
@@ -62,6 +73,8 @@ return [
 Videos are organized into Bunny collections based on their parent:
 - **Site files**: `site`
 - **Page files**: `{page-id}` (e.g., `work/project-name`)
+
+Bunny does not support nested collections: a library holds one flat list of them. `work/project-name` is therefore a single collection with a slash in its name, not a `project-name` collection inside `work`, and every page with videos adds another entry to that list. This is one of the reasons the collection names can be customized: the `collection` option lets you group videos into fewer collections, and `collectionPrefix` puts a common start on all names so that they sort together.
 
 #### Custom Collection (per blueprint/section)
 
@@ -185,7 +198,9 @@ sections:
     label: Videos
 ```
 
-Upload a video and it will automatically be sent to Bunny Stream. The original file is replaced with a small placeholder while Bunny handles storage and delivery.
+Upload a video and it will automatically be sent to Bunny Stream: Kirby stores the upload as usual, then a `file.create:after` hook sends the file to Bunny within the same request and replaces the original with a small placeholder. Bunny handles storage and delivery from there.
+
+The video therefore goes through your server first: PHP's upload limits (`upload_max_filesize`, `post_max_size`) apply, and the upload in the Panel only finishes once Bunny has received the file.
 
 ### Direct Upload (Large Files)
 
@@ -246,7 +261,7 @@ image:
 
 - The file is created the first time a ready video's thumbnail is requested (Panel preview,
   status polling or a frontend render calling `bunnyThumbnail()` / `bunnyThumbnailFile()`),
-  so videos that were already encoded get theirs on their next request. No webhook, no cron.
+  so videos that were already encoded get theirs on their next request.
 - It lands next to the video as `<video name>-thumbnail.jpg` with the template
   `bunny-thumbnail`, linked from the video by UUID (hidden field `bunnythumbnail`). Renaming
   either file keeps the pair.
