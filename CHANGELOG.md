@@ -5,7 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-09
+
+The Kirby 6 release. Everything under Added and Fixed is also available for Kirby 5, in 2.1.0 to 2.2.0 on the `2.x` branch.
 
 ### Added
 - Direct uploads stay visible: leaving the page or switching tabs no longer hides a running upload, the field shows it again when you come back.
@@ -15,18 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The browser asks for confirmation before a reload or close would interrupt running uploads.
 - More videos can be added while one is uploading; they join the queue.
 - German Panel translation for the upload field, the video preview and the upload error messages. Texts live in `translations/*.json` and can be overridden or extended for other languages from a plugin's `translations` extension (see README).
+- `kirby bunny:sync` (needs the Kirby CLI): moves videos into the collections their pages belong to now, after pages were renamed, moved or duplicated or the collection settings changed. It only reports unless `--apply` is given, removes collections it has emptied, leaves videos alone whose collection is not clear (on a page that only offers the direct upload, the upload area's collection is the one that counts), and lists Kirby files whose video no longer exists on Bunny.
 
 ### Fixed
 - Clicking next to the buttons of a listed upload no longer opens the file picker.
 - A failed direct upload no longer leaves a video behind on Bunny that blocks the filename: dismissing or cancelling it deletes the video.
 - A direct upload that finishes while another view is open no longer reloads that view.
 - Repeating the last step of a direct upload no longer resets a file that was already created.
+- Deleting a duplicated page no longer deletes the original's videos on Bunny. A duplicate shares its videos with the original; a video is now deleted on Bunny only when the last Kirby file that uses it is deleted or has its video replaced. With `storeThumbnails`, the duplicate uses its own copy of the thumbnail, and deleting it leaves the original's thumbnail in place.
+- A library with more than 100 collections: a collection beyond the first hundred was not found and was created a second time under the same name on the next upload. The collection list is now read to its end.
 
 ### Changed
 - **Requires Kirby 6 and PHP 8.3+** (**breaking**). Kirby 5 sites stay on 2.x.
 - The direct upload is a field instead of a section (**breaking**): Kirby 6 no longer supports custom sections. Move `type: bunny-video-upload` from `sections:` to `fields:` in your blueprints; the type name and the `label`, `help`, `accept` and `collection` options are unchanged.
 - Panel bundle rebuilt for Vue 3 with kirbyup 4 (building needs Node 24+).
 - `fields/bunnyvideo` preset uses `type: filepicker` (Kirby 6 name of the `files` field).
+- Upload field: the prompt text has a normal line height, a file's size is shown once while it uploads, and long file names wrap onto a second line before they are cut off.
 
 ### Removed
 - The unused `max` option of the upload section.
@@ -187,7 +193,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic video deletion from Bunny when file is deleted
 - Video title sync on file rename
 - Video replacement support
-- Deleting a duplicated page no longer deletes the original's videos on Bunny. A duplicate shares its videos with the original; a video is now deleted on Bunny only when the last Kirby file that uses it is deleted or has its video replaced. With `storeThumbnails`, the duplicate uses its own copy of the thumbnail, and deleting it leaves the original's thumbnail in place.
-- Upload field: the prompt text has a normal line height, a file's size is shown once while it uploads, and long file names wrap onto a second line before they are cut off.
-- `kirby bunny:sync` (needs the Kirby CLI): moves videos into the collections their pages belong to now, after pages were renamed, moved or duplicated or the collection settings changed. It only reports unless `--apply` is given, removes collections it has emptied, leaves videos alone whose collection is not clear (on a page that only offers the direct upload, the upload area's collection is the one that counts), and lists Kirby files whose video no longer exists on Bunny.
-- A library with more than 100 collections: a collection beyond the first hundred was not found and was created a second time under the same name on the next upload. The collection list is now read to its end.
