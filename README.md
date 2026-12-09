@@ -2,6 +2,8 @@
 
 A Kirby CMS plugin for seamless video hosting via [Bunny Stream](https://bunny.net/stream/).
 
+> **Please note:** Almost all of this plugin's code was written by an AI under my direction. A lot of care went into making it behave like a regular Kirby plugin but please judge it with this in mind and test it before you rely on it. Issues, corrections and reviews from more experienced developers are very welcome.
+
 ## Features
 
 - **Automatic upload** – Videos are uploaded to Bunny Stream when added to the Panel
@@ -14,11 +16,17 @@ A Kirby CMS plugin for seamless video hosting via [Bunny Stream](https://bunny.n
 
 ## Requirements
 
-- Kirby 6.0+
-- PHP 8.3+
+This is version 3.x of the plugin, for Kirby 6 and PHP 8.3 or newer. Kirby 5 sites use version 2.x.
 
-On Kirby 5, stay on the 2.x releases: `composer require jonasfeige/kirby-bunny-stream:^2.0`.
-Upgrading from 2.x? See [Upgrading from 2.x](#upgrading-from-2x-kirby-5).
+| Plugin version | Kirby | PHP  | Branch                                                              |
+| -------------- | ----- | ---- | ------------------------------------------------------------------- |
+| 3.x            | 6     | 8.3+ | [`main`](https://github.com/jonasfeige/kirby-bunny-stream/tree/main) |
+| 2.x            | 5     | 8.1+ | [`2.x`](https://github.com/jonasfeige/kirby-bunny-stream/tree/2.x)   |
+
+Both versions offer the same features. The one difference in use is the direct upload: Kirby 6 no longer supports custom sections, so `bunny-video-upload` is a field in 3.x and a section in 2.x.
+
+- On Kirby 5, stay on the 2.x releases: `composer require jonasfeige/kirby-bunny-stream:^2.0`. Its documentation is the [README on the `2.x` branch](https://github.com/jonasfeige/kirby-bunny-stream/tree/2.x#readme).
+- Moving a site from Kirby 5 to Kirby 6? See [Upgrading from 2.x](#upgrading-from-2x-kirby-5).
 
 ## Installation
 
@@ -51,20 +59,23 @@ return [
 
 ### Options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `apiKey` | string | `null` | Bunny Stream API key (required) |
-| `libraryId` | string | `null` | Video library ID (required) |
-| `cdnHostname` | string | `null` | CDN hostname from Bunny dashboard (required) |
-| `collectionPrefix` | string\|Closure | `null` | Prefix for Bunny collection names (see below) |
-| `thumbnailTime` | int | `null` | Video time in milliseconds for the thumbnail/poster frame. `0` uses the first frame, so poster and playback start match. `null` keeps Bunny's default. Applies to new uploads only. |
-| `storeThumbnails` | bool | `false` | Download the video's thumbnail into a Kirby file (template `bunny-thumbnail`) next to the video the first time it is requested after encoding finished. See [Stored thumbnails](#stored-thumbnails). |
+| Option             | Type            | Default | Description                                                                                                                                                                                          |
+| ------------------ | --------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`           | string          | `null`  | Bunny Stream API key (required)                                                                                                                                                                      |
+| `libraryId`        | string          | `null`  | Video library ID (required)                                                                                                                                                                          |
+| `cdnHostname`      | string          | `null`  | CDN hostname from Bunny dashboard (required)                                                                                                                                                         |
+| `collectionPrefix` | string\|Closure | `null`  | Prefix for Bunny collection names (see below)                                                                                                                                                        |
+| `thumbnailTime`    | int             | `null`  | Video time in milliseconds for the thumbnail/poster frame. `0` uses the first frame, so poster and playback start match. `null` keeps Bunny's default. Applies to new uploads only.                  |
+| `storeThumbnails`  | bool            | `false` | Download the video's thumbnail into a Kirby file (template `bunny-thumbnail`) next to the video the first time it is requested after encoding finished. See [Stored thumbnails](#stored-thumbnails). |
 
 ### Collections
 
 Videos are organized into Bunny collections based on their parent:
+
 - **Site files**: `site`
 - **Page files**: `{page-id}` (e.g., `work/project-name`)
+
+Bunny does not support nested collections: a library holds one flat list of them. `work/project-name` is therefore a single collection with a slash in its name, not a `project-name` collection inside `work`, and every page with videos adds another entry to that list. This is one of the reasons the collection names can be customized: the `collection` option lets you group videos into fewer collections, and `collectionPrefix` puts a common start on all names so that they sort together.
 
 #### Custom Collection (per blueprint/field)
 
@@ -169,6 +180,7 @@ This restricts thumbnail access to requests originating from your domains.
 ### Not Supported
 
 The plugin does **not** currently support:
+
 - **CDN token authentication** (signed URLs)
 - **Embed view token authentication**
 
@@ -208,7 +220,9 @@ fields:
     label: Videos
 ```
 
-Upload a video and it will automatically be sent to Bunny Stream. The original file is replaced with a small placeholder while Bunny handles storage and delivery.
+Upload a video and it will automatically be sent to Bunny Stream: Kirby stores the upload as usual, then a `file.create:after` hook sends the file to Bunny within the same request and replaces the original with a small placeholder. Bunny handles storage and delivery from there.
+
+The video therefore goes through your server first: PHP's upload limits (`upload_max_filesize`, `post_max_size`) apply, and the upload in the Panel only finishes once Bunny has received the file.
 
 ### Direct Upload (Large Files)
 
@@ -226,19 +240,19 @@ fields:
   videos:
     type: filelist
     blueprint: bunny-video
-    create: false  # Disable standard upload
+    create: false # Disable standard upload
 ```
 
 Both upload methods produce identical file records. They differ in how the file gets to Bunny:
 
-| | Standard (file list) | Direct (`bunny-video-upload`) |
-|---|---|---|
-| Upload path | Browser → your server → Bunny | Browser → Bunny (TUS) |
-| Size limit | PHP's `upload_max_filesize` and `post_max_size` | Bunny's own limit |
-| Server load | Stores the whole file temporarily; the second transfer runs inside the Panel request and can hit PHP's time limit | None, the file never reaches your server |
-| After a lost connection | Starts again from zero | Retries, continues from the last uploaded byte |
-| Same filename again | Replaces the existing video (see [Same filename twice](#same-filename-twice)) | Refused with an error |
-| Best for | Short clips on a server with generous limits | Everything else |
+|                         | Standard (file list)                                                                                              | Direct (`bunny-video-upload`)                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Upload path             | Browser → your server → Bunny                                                                                     | Browser → Bunny (TUS)                          |
+| Size limit              | PHP's `upload_max_filesize` and `post_max_size`                                                                   | Bunny's own limit                              |
+| Server load             | Stores the whole file temporarily; the second transfer runs inside the Panel request and can hit PHP's time limit | None, the file never reaches your server       |
+| After a lost connection | Starts again from zero                                                                                            | Retries, continues from the last uploaded byte |
+| Same filename again     | Replaces the existing video (see [Same filename twice](#same-filename-twice))                                     | Refused with an error                          |
+| Best for                | Short clips on a server with generous limits                                                                      | Everything else                                |
 
 If in doubt, offer only the direct upload and set `create: false` on the file list, as in the example above.
 
@@ -269,7 +283,7 @@ image:
 
 - The file is created the first time a ready video's thumbnail is requested (Panel preview,
   status polling or a frontend render calling `bunnyThumbnail()` / `bunnyThumbnailFile()`),
-  so videos that were already encoded get theirs on their next request. No webhook, no cron.
+  so videos that were already encoded get theirs on their next request.
 - It lands next to the video as `<video name>-thumbnail.jpg` with the template
   `bunny-thumbnail`, linked from the video by UUID (hidden field `bunnythumbnail`). Renaming
   either file keeps the pair.
@@ -416,45 +430,46 @@ The `files/bunny-video-fields` blueprint includes the required hidden fields for
 
 ## File Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `$file->bunnyVideoId()` | `?string` | Bunny video GUID |
-| `$file->bunnyHlsUrl()` | `?string` | HLS stream URL |
-| `$file->bunnyMp4Url($resolution)` | `?string` | Direct MP4 URL (480, 720, 1080, etc.) |
-| `$file->bunnyThumbnailFile()` | `?File` | Stored thumbnail file (option `storeThumbnails`), created on first request once the video is ready |
-| `$file->bunnyThumbnail()` | `string\|false` | Thumbnail URL (stored file, else CDN) |
-| `$file->bunnyWidth()` | `?int` | Display width (Bunny `rotation` applied) |
-| `$file->bunnyHeight()` | `?int` | Display height (Bunny `rotation` applied) |
-| `$file->bunnyIsRotated()` | `bool` | Video is stored rotated by ±90° (e.g. portrait phone clips)? |
-| `$file->bunnyAspectRatio()` | `?float` | Display width / height, `null` until dimensions are known |
-| `$file->bunnyDuration()` | `?int` | Video length in seconds |
-| `$file->bunnyStatus()` | `int` | Bunny status code (0-6) |
-| `$file->bunnyData()` | `array` | Raw Bunny metadata |
-| `$file->isBunnyReady()` | `bool` | Encoding complete (status 4)? |
-| `$file->isBunnyProcessing()` | `bool` | Still encoding (status 0-3)? |
+| Method                            | Returns         | Description                                                                                        |
+| --------------------------------- | --------------- | -------------------------------------------------------------------------------------------------- |
+| `$file->bunnyVideoId()`           | `?string`       | Bunny video GUID                                                                                   |
+| `$file->bunnyHlsUrl()`            | `?string`       | HLS stream URL                                                                                     |
+| `$file->bunnyMp4Url($resolution)` | `?string`       | Direct MP4 URL (480, 720, 1080, etc.)                                                              |
+| `$file->bunnyThumbnailFile()`     | `?File`         | Stored thumbnail file (option `storeThumbnails`), created on first request once the video is ready |
+| `$file->bunnyThumbnail()`         | `string\|false` | Thumbnail URL (stored file, else CDN)                                                              |
+| `$file->bunnyWidth()`             | `?int`          | Display width (Bunny `rotation` applied)                                                           |
+| `$file->bunnyHeight()`            | `?int`          | Display height (Bunny `rotation` applied)                                                          |
+| `$file->bunnyIsRotated()`         | `bool`          | Video is stored rotated by ±90° (e.g. portrait phone clips)?                                       |
+| `$file->bunnyAspectRatio()`       | `?float`        | Display width / height, `null` until dimensions are known                                          |
+| `$file->bunnyDuration()`          | `?int`          | Video length in seconds                                                                            |
+| `$file->bunnyStatus()`            | `int`           | Bunny status code (0-6)                                                                            |
+| `$file->bunnyData()`              | `array`         | Raw Bunny metadata                                                                                 |
+| `$file->isBunnyReady()`           | `bool`          | Encoding complete (status 4)?                                                                      |
+| `$file->isBunnyProcessing()`      | `bool`          | Still encoding (status 0-3)?                                                                       |
 
 ## Page Methods
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `$page->bunnyVideos()` | `Files` | Ready videos on this page |
+| Method                      | Returns | Description                     |
+| --------------------------- | ------- | ------------------------------- |
+| `$page->bunnyVideos()`      | `Files` | Ready videos on this page       |
 | `$page->bunnyVideos(false)` | `Files` | All videos including processing |
 
 ## Status Codes
 
-| Code | Status |
-|------|--------|
-| 0 | Queued |
-| 1 | Processing |
-| 2 | Encoding |
-| 3 | Finished |
-| 4 | Ready (playable) |
-| 5 | Error |
-| 6 | Upload failed |
+| Code | Status           |
+| ---- | ---------------- |
+| 0    | Queued           |
+| 1    | Processing       |
+| 2    | Encoding         |
+| 3    | Finished         |
+| 4    | Ready (playable) |
+| 5    | Error            |
+| 6    | Upload failed    |
 
 ## Panel Preview
 
 The plugin includes a custom Panel file preview that shows:
+
 - **Processing**: Spinner with current status
 - **Ready**: Embedded video player
 
