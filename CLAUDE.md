@@ -13,6 +13,10 @@ npm run build  # Production build (index.js, index.css)
 composer install && vendor/bin/phpunit
 npm test       # upload manager (node --test)
 
+# Guzzle 7 and 8 are both allowed; run the PHP tests on each (vendor/ and composer.lock are untracked)
+composer update guzzlehttp/guzzle -W --with guzzlehttp/guzzle:^8 && vendor/bin/phpunit
+composer update guzzlehttp/guzzle -W --with guzzlehttp/guzzle:^7 && vendor/bin/phpunit
+
 # Debug with Ray
 ray($message)->label('bunny-stream');
 ```
