@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-09
+
+### Changed
+- Guzzle 8 is allowed next to Guzzle 7 (`guzzlehttp/guzzle: ^7.0 || ^8.0`). The plugin could not be installed together with `getkirby/cli` 2.1, which requires Guzzle 8 and is itself required by plugins such as `bnomei/kirby3-janitor` 6. The plugin's code runs unchanged on both versions; the test suite now sends the client's requests over real HTTP to check that. The same change for Kirby 6 is 3.0.1.
+
 ## [2.2.0] - 2026-11-27
 
 ### Added
